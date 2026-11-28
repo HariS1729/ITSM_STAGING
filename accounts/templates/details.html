@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<body style="font-family: sans-serif; max-width: 720px; margin: 48px auto;">
+  <h1>Sign-in details</h1>
+  <p>Signed in as <b>{{ user.email }}</b></p>
+  {% if rows %}
+    <table style="border-collapse: collapse; width: 100%;">
+      <thead>
+        <tr>
+          <th style="text-align: left; border-bottom: 1px solid #ccc; padding: 8px;">Claim</th>
+          <th style="text-align: left; border-bottom: 1px solid #ccc; padding: 8px;">Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for key, value in rows %}
+          <tr>
+            <td style="vertical-align: top; border-bottom: 1px solid #eee; padding: 8px;"><b>{{ key }}</b></td>
+            <td style="vertical-align: top; border-bottom: 1px solid #eee; padding: 8px; white-space: pre-wrap;">{{ value }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>No claims were stored for this session. Sign in again to fetch them.</p>
+  {% endif %}
+  <h2>ID token</h2>
+  {% if id_token %}
+    <pre style="white-space: pre-wrap; word-break: break-all;">{{ id_token }}</pre>
+  {% else %}
+    <p>No ID token is stored for this session. Sign out and sign in again.</p>
+  {% endif %}
+  <p style="margin-top: 24px;"><a href="{% url 'home' %}">Back</a></p>
+  <form action="{% url 'oidc_logout' %}" method="post">
+    {% csrf_token %}
+    <button type="submit">Sign out</button>
+  </form>
+</body>
+</html>

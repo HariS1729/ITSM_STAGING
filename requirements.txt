@@ -1,0 +1,5 @@
+Django==5.2.19
+mozilla-django-oidc==5.0.2
+cryptography==50.0.2
+PyJWT==2.15.1
+requests==2.34.2

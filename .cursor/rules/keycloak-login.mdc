@@ -1,0 +1,16 @@
+---
+description: Keycloak login spike for the prosecurme realm. Read this before changing auth, settings, or accounts.
+alwaysApply: true
+---
+
+# Keycloak login spike
+
+This project only proves Django login through Keycloak. Read `docs/context.md` before changing auth.
+
+- Realm `ITSM_STAGE` at `https://auth-stage.tvhsoftwaresolutions.com`, client `itsm-django`. Django is served at `https://itsm-stage.tvhsoftwaresolutions.com`. The app process listens on port `8000`.
+- Redirect URI is `https://itsm-stage.tvhsoftwaresolutions.com/oidc/callback/` with the trailing slash.
+- The client secret lives in `.env` as `OIDC_CLIENT_SECRET`. Never write it into settings or a commit.
+- Authentication backend is `accounts.auth.KeycloakBackend` only. Do not add a local password login.
+- Keep `openid email profile` and RS256. Print new claims from `get_userinfo` when checking a login.
+- Google is not configured yet. Do not invent an identity-provider secret.
+- Do not turn this SQLite app into the Servora schema. Tenant resolution and `set_config('app.current_tenant', …)` wait until PostgreSQL.
