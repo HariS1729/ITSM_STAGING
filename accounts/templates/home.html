@@ -1,18 +1,44 @@
 <!doctype html>
-<html>
-<body style="font-family: sans-serif; max-width: 480px; margin: 80px auto;">
-  <h1>ProSecureMe</h1>
-  {% if user.is_authenticated %}
-    <p>Signed in as <b>{{ user.email }}</b></p>
-    <p><a href="{% url 'details' %}">View sign-in details</a></p>
-    <p><a href="{% url 'secure' %}">Go to protected page</a></p>
-    <form action="{% url 'oidc_logout' %}" method="post">
-      {% csrf_token %}
-      <button type="submit">Sign out</button>
-    </form>
-  {% else %}
-    <p>You are not signed in.</p>
-    <a href="{% url 'oidc_authentication_init' %}">Sign in</a>
-  {% endif %}
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ProSecure</title>
+    <link rel="icon" href="{% url 'login_preview_asset' 'img/logo.jpg' %}">
+    <link rel="stylesheet" href="{% url 'login_preview_asset' 'css/login.css' %}">
+</head>
+<body>
+<main class="ps-shell">
+    <section class="ps-brand">
+        <img class="ps-logo" src="{% url 'login_preview_asset' 'img/logo.jpg' %}" alt="">
+        <p class="ps-kicker">ITSM</p>
+        <h1>ProSecure</h1>
+        <p class="ps-lead">One sign-in for every tenant.</p>
+    </section>
+    <section class="ps-panel">
+        <div class="ps-card">
+            <header class="ps-card-head">
+                <h2>{% if user.is_authenticated %}Signed in{% else %}Welcome{% endif %}</h2>
+                {% if user.is_authenticated %}
+                    <p>Signed in as <b>{{ user.email }}</b></p>
+                {% else %}
+                    <p>You are not signed in.</p>
+                {% endif %}
+            </header>
+            <div class="ps-actions">
+                {% if user.is_authenticated %}
+                    <a href="{% url 'details' %}">View sign-in details</a>
+                    <a href="{% url 'secure' %}">Go to protected page</a>
+                    <form action="{% url 'oidc_logout' %}" method="post">
+                        {% csrf_token %}
+                        <button class="ps-submit" type="submit">Sign out</button>
+                    </form>
+                {% else %}
+                    <a class="ps-submit" href="{% url 'oidc_authentication_init' %}">Sign in</a>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+</main>
 </body>
 </html>

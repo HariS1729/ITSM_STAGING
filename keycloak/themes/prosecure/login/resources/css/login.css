@@ -43,9 +43,12 @@ body {
 }
 
 .ps-logo {
-    width: 56px;
-    height: 56px;
+    width: 112px;
+    height: 112px;
     margin-bottom: 28px;
+    object-fit: contain;
+    border-radius: 16px;
+    background: #fff;
 }
 
 .ps-kicker {
@@ -216,6 +219,24 @@ form { display: grid; gap: 14px; }
 }
 
 .ps-submit:hover { background: var(--navy-deep); }
+
+a.ps-submit {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.ps-actions {
+    display: grid;
+    gap: 14px;
+    margin-top: 8px;
+}
+
+.ps-actions a:not(.ps-submit) {
+    color: var(--navy);
+    font-weight: 650;
+}
 
 @media (max-width: 800px) {
     .ps-shell { grid-template-columns: 1fr; }

@@ -5,12 +5,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${msg("loginTitle")}</title>
+    <link rel="icon" href="${url.resourcesPath}/img/logo.jpg">
     <link rel="stylesheet" href="${url.resourcesPath}/css/login.css">
 </head>
 <body>
 <main class="ps-shell">
     <section class="ps-brand">
-        <img class="ps-logo" src="${url.resourcesPath}/img/logo.svg" alt="">
+        <img class="ps-logo" src="${url.resourcesPath}/img/logo.jpg" alt="">
         <p class="ps-kicker">${msg("prosecureSuite")}</p>
         <h1>${msg("prosecureProduct")}</h1>
         <p class="ps-lead">${msg("prosecureLead")}</p>
