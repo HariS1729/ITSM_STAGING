@@ -19,42 +19,13 @@
         <div class="ps-card">
             <header class="ps-card-head">
                 <h2>Sign in</h2>
-                <p>Sign in with Google or Microsoft, or use a ProSecure username.</p>
+                <p>Enter your work email. Keycloak continues only when that address belongs to an organization.</p>
             </header>
-            <div class="ps-tenants">
-                <p class="ps-label">Sign in with</p>
-                <ul class="ps-tenant-list">
-                    <li>
-                        <a class="ps-tenant" href="#">
-                            <img src="{% url 'login_preview_asset' 'img/google.svg' %}" alt="">
-                            <span>Google</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a class="ps-tenant" href="#">
-                            <img src="{% url 'login_preview_asset' 'img/microsoft.svg' %}" alt="">
-                            <span>Microsoft</span>
-                        </a>
-                    </li>
-                </ul>
-            </div>
-            <p class="ps-divider"><span>or</span></p>
             <form>
                 <label class="ps-field" for="username">
                     <span>Work email</span>
-                    <input id="username" name="username" type="text" autocomplete="username" value="hari.suresh@tvhsoftwaresolutions.com">
+                    <input id="username" name="username" type="email" autocomplete="username" value="hari.suresh@tvhsoftwaresolutions.com">
                 </label>
-                <label class="ps-field" for="password">
-                    <span>Password</span>
-                    <input id="password" name="password" type="password" autocomplete="current-password" value="password">
-                </label>
-                <div class="ps-row">
-                    <label class="ps-check" for="rememberMe">
-                        <input id="rememberMe" type="checkbox">
-                        <span>Remember this device</span>
-                    </label>
-                    <a href="#">Forgot password</a>
-                </div>
                 <button class="ps-submit" type="button">Continue</button>
             </form>
         </div>
