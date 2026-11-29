@@ -1,4 +1,6 @@
 import json
+from urllib.parse import urlencode
+
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 
 
@@ -14,8 +16,14 @@ class KeycloakBackend(OIDCAuthenticationBackend):
 
 
 def keycloak_logout(request):
+    params = {
+        "client_id": "ITSM-STAGE-DJANGO",
+        "post_logout_redirect_uri": "https://itsm-stage.tvhsoftwaresolutions.com/",
+    }
+    id_token = request.session.get("oidc_id_token")
+    if id_token:
+        params["id_token_hint"] = id_token
     return (
-        "https://auth-stage.tvhsoftwaresolutions.com/realms/ITSM_STAGE/protocol/openid-connect/logout"
-        "?client_id=itsm-django"
-        "&post_logout_redirect_uri=https://itsm-stage.tvhsoftwaresolutions.com/"
+        "https://auth-stage.tvhsoftwaresolutions.com/realms/ITSM_STAGE/protocol/openid-connect/logout?"
+        + urlencode(params)
     )
