@@ -118,8 +118,15 @@ WSGI_APPLICATION = 'core.wsgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'itsm_staging',
+        'USER': 'itsm_staging',
+        'PASSWORD': os.getenv("DB_PASSWORD","itsm_staging123"),
+        'HOST': 'database-1.c2doo2wuow1f.us-east-1.rds.amazonaws.com',
+        'PORT': '5432',
+        'OPTIONS': {
+            'sslmode': 'require',
+        },
     }
 }
 
