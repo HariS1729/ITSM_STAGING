@@ -21,6 +21,8 @@
                 <h2>{% if user.is_authenticated %}Signed in{% else %}Welcome{% endif %}</h2>
                 {% if user.is_authenticated %}
                     <p>Signed in as <b>{{ user.email }}</b></p>
+                    <p>Domain <b>{% if domain %}{{ domain }}{% else %}No email domain in this session{% endif %}</b></p>
+                    <p>Tenant <b>{% if tenants %}{{ tenants|join:", " }}{% else %}No organization in this session{% endif %}</b></p>
                 {% else %}
                     <p>You are not signed in.</p>
                 {% endif %}

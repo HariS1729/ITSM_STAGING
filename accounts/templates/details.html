@@ -3,6 +3,8 @@
 <body style="font-family: sans-serif; max-width: 720px; margin: 48px auto;">
   <h1>Sign-in details</h1>
   <p>Signed in as <b>{{ user.email }}</b></p>
+  <p>Domain <b>{% if domain %}{{ domain }}{% else %}No email domain in this session{% endif %}</b></p>
+  <p>Tenant <b>{% if tenants %}{{ tenants|join:", " }}{% else %}No organization in this session. Sign out and sign in again.{% endif %}</b></p>
   {% if rows %}
     <table style="border-collapse: collapse; width: 100%;">
       <thead>

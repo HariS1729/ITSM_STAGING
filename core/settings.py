@@ -68,7 +68,7 @@ KC = "https://auth-stage.tvhsoftwaresolutions.com/realms/ITSM_STAGE/protocol/ope
 OIDC_RP_CLIENT_ID = "ITSM-STAGE-DJANGO"
 OIDC_RP_CLIENT_SECRET = os.getenv("OIDC_CLIENT_SECRET","D3Y9vQIy95TxHJ3p8PWzDAxk2r0XB9BJzADzBHBYsB39SY4RjRJ73ec0pB2dROcWIsQE04fG4PU3y2fvZ2iQga")
 OIDC_RP_SIGN_ALGO = "RS256"
-OIDC_RP_SCOPES = "openid email profile"
+OIDC_RP_SCOPES = "openid email profile organization"
 OIDC_USE_PKCE = True
 OIDC_STORE_ID_TOKEN = True
 
