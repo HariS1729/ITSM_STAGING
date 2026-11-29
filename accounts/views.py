@@ -1,11 +1,34 @@
 import json
+from pathlib import Path
 
+from django.http import FileResponse, Http404
 from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
+
+THEME_RESOURCES = (
+    Path(__file__).resolve().parents[1]
+    / "keycloak"
+    / "themes"
+    / "prosecure"
+    / "login"
+    / "resources"
+)
 
 
 def home(request):
     return render(request, "home.html")
+
+
+def login_preview(request):
+    return render(request, "login_preview.html")
+
+
+def login_preview_asset(request, asset_path):
+    root = THEME_RESOURCES.resolve()
+    asset = (root / asset_path).resolve()
+    if not str(asset).startswith(str(root)) or not asset.is_file():
+        raise Http404
+    return FileResponse(asset.open("rb"))
 
 
 def _claim_text(value):

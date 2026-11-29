@@ -1,0 +1,225 @@
+:root {
+    color-scheme: light;
+    --ink: #172033;
+    --muted: #5d6b7a;
+    --line: #e4ddd2;
+    --paper: #f6f3ee;
+    --card: #fffcf8;
+    --navy: #143d66;
+    --navy-deep: #0e2c4a;
+    --amber: #c9843a;
+    --danger: #8d2f2f;
+    --danger-bg: #f8ecec;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    min-height: 100%;
+}
+
+body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+}
+
+.ps-shell {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: minmax(280px, 1fr) minmax(320px, 520px);
+}
+
+.ps-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 48px;
+    background:
+        linear-gradient(160deg, rgba(20, 61, 102, 0.08), transparent 42%),
+        var(--navy-deep);
+    color: #f7f3ec;
+}
+
+.ps-logo {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 28px;
+}
+
+.ps-kicker {
+    margin: 0 0 8px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    font-size: 12px;
+    color: #e2a15a;
+}
+
+.ps-brand h1 {
+    margin: 0;
+    font-size: clamp(40px, 5vw, 64px);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+}
+
+.ps-lead {
+    max-width: 280px;
+    margin: 18px 0 0;
+    font-size: 18px;
+    line-height: 1.45;
+    color: #d9e2ea;
+}
+
+.ps-panel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+}
+
+.ps-card {
+    width: min(100%, 420px);
+}
+
+.ps-card-head h2 {
+    margin: 0;
+    font-size: 32px;
+    letter-spacing: -0.03em;
+}
+
+.ps-card-head p,
+.ps-info {
+    margin: 10px 0 0;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.ps-alert {
+    margin: 22px 0 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #eef3f8;
+}
+
+.ps-alert-error {
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.ps-tenants { margin-top: 28px; }
+
+.ps-label {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.ps-tenant-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+
+.ps-tenant {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--ink);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.ps-tenant img { width: 20px; height: 20px; }
+.ps-tenant:hover { border-color: var(--navy); }
+
+.ps-divider {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    margin: 22px 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.ps-divider::before,
+.ps-divider::after {
+    content: "";
+    height: 1px;
+    background: var(--line);
+}
+
+form { display: grid; gap: 14px; }
+
+.ps-field { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+
+.ps-field input {
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 500;
+}
+
+.ps-field input:focus {
+    outline: 2px solid rgba(20, 61, 102, 0.25);
+    border-color: var(--navy);
+}
+
+.ps-field-error {
+    margin: -4px 0 0;
+    color: var(--danger);
+    font-size: 14px;
+}
+
+.ps-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+}
+
+.ps-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+}
+
+.ps-row a { color: var(--navy); }
+
+.ps-submit {
+    min-height: 48px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--navy);
+    color: white;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.ps-submit:hover { background: var(--navy-deep); }
+
+@media (max-width: 800px) {
+    .ps-shell { grid-template-columns: 1fr; }
+    .ps-brand { padding: 32px 24px 28px; }
+    .ps-brand h1 { font-size: 44px; }
+    .ps-panel { align-items: start; }
+}
