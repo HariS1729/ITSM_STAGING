@@ -5,10 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ProSecure</title>
     <link rel="icon" href="{% url 'login_preview_asset' 'img/logo.jpg' %}">
-    <link rel="stylesheet" href="{% url 'login_preview_asset' 'css/login.css' %}">
+    <link rel="stylesheet" href="{% url 'login_preview_asset' 'css/login.css' %}?v=2">
 </head>
 <body>
-<main class="ps-shell">
+<main class="ps-shell"
+      data-me-url="{% url 'api_me' %}"
+      data-sign-in-url="{% url 'oidc_authentication_init' %}"
+      data-details-url="{% url 'details' %}"
+      data-history-url="{% url 'login_history' %}"
+      data-secure-url="{% url 'secure' %}">
     <section class="ps-brand">
         <img class="ps-logo" src="{% url 'login_preview_asset' 'img/logo.jpg' %}" alt="">
         <p class="ps-kicker">ITSM</p>
@@ -17,30 +22,88 @@
     </section>
     <section class="ps-panel">
         <div class="ps-card">
-            <header class="ps-card-head">
-                <h2>{% if user.is_authenticated %}Signed in{% else %}Welcome{% endif %}</h2>
-                {% if user.is_authenticated %}
-                    <p>Signed in as <b>{{ user.email }}</b></p>
-                    <p>Domain <b>{% if domain %}{{ domain }}{% else %}No email domain in this session{% endif %}</b></p>
-                    <p>Tenant <b>{% if tenants %}{{ tenants|join:", " }}{% else %}No organization in this session{% endif %}</b></p>
-                {% else %}
-                    <p>You are not signed in.</p>
-                {% endif %}
+            <header class="ps-card-head" id="account">
+                <h2>Welcome</h2>
+                <p>Checking your sign-in.</p>
             </header>
-            <div class="ps-actions">
-                {% if user.is_authenticated %}
-                    <a href="{% url 'details' %}">View sign-in details</a>
-                    <a href="{% url 'secure' %}">Go to protected page</a>
-                    <form action="{% url 'oidc_logout' %}" method="post">
-                        {% csrf_token %}
-                        <button class="ps-submit" type="submit">Sign out</button>
-                    </form>
-                {% else %}
-                    <a class="ps-submit" href="{% url 'oidc_authentication_init' %}">Sign in</a>
-                {% endif %}
+            <div class="ps-actions" id="actions" hidden>
+                <a class="ps-submit" id="sign-in" href="{% url 'oidc_authentication_init' %}">Sign in</a>
+                <a id="details" href="{% url 'details' %}">View sign-in details</a>
+                <a id="history" href="{% url 'login_history' %}">View login history</a>
+                <a id="secure" href="{% url 'secure' %}">Go to protected page</a>
+                <form id="logout" action="{% url 'oidc_logout' %}" method="post">
+                    {% csrf_token %}
+                    <button class="ps-submit" type="submit">Sign out</button>
+                </form>
             </div>
         </div>
     </section>
 </main>
+<script>
+const root = document.querySelector(".ps-shell");
+const account = document.getElementById("account");
+const actions = document.getElementById("actions");
+
+function showSignedOut(message) {
+    account.replaceChildren();
+    const title = document.createElement("h2");
+    title.textContent = "Welcome";
+    const copy = document.createElement("p");
+    copy.textContent = message;
+    account.append(title, copy);
+    document.getElementById("sign-in").hidden = false;
+    document.getElementById("details").hidden = true;
+    document.getElementById("history").hidden = true;
+    document.getElementById("secure").hidden = true;
+    document.getElementById("logout").hidden = true;
+    actions.hidden = false;
+}
+
+function addLine(label, value) {
+    const line = document.createElement("p");
+    const name = document.createElement("span");
+    name.textContent = label + " ";
+    const strong = document.createElement("b");
+    strong.textContent = value || "";
+    line.append(name, strong);
+    account.append(line);
+}
+
+fetch(root.dataset.meUrl, {headers: {Accept: "application/json"}})
+    .then((response) => {
+        if (response.status === 401) {
+            showSignedOut("You are not signed in.");
+            return null;
+        }
+        return response.json().then((body) => {
+            if (!response.ok) {
+                showSignedOut(body.detail || "Sign in again to load this account.");
+                return null;
+            }
+            return body;
+        });
+    })
+    .then((profile) => {
+        if (!profile) return;
+        account.replaceChildren();
+        const title = document.createElement("h2");
+        title.textContent = "Signed in";
+        account.append(title);
+        const person = [profile.first_name, profile.last_name].filter(Boolean).join(" ");
+        if (person) addLine("Name", person);
+        addLine("Email", profile.email);
+        addLine("Domain", profile.domain);
+        addLine("First login", profile.first_login_at);
+        document.getElementById("sign-in").hidden = true;
+        document.getElementById("details").hidden = false;
+        document.getElementById("history").hidden = false;
+        document.getElementById("secure").hidden = false;
+        document.getElementById("logout").hidden = false;
+        actions.hidden = false;
+    })
+    .catch(() => {
+        showSignedOut("The account service did not respond.");
+    });
+</script>
 </body>
 </html>

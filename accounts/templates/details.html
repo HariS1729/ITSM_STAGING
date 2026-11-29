@@ -1,40 +1,124 @@
 <!doctype html>
-<html>
-<body style="font-family: sans-serif; max-width: 720px; margin: 48px auto;">
-  <h1>Sign-in details</h1>
-  <p>Signed in as <b>{{ user.email }}</b></p>
-  <p>Domain <b>{% if domain %}{{ domain }}{% else %}No email domain in this session{% endif %}</b></p>
-  <p>Tenant <b>{% if tenants %}{{ tenants|join:", " }}{% else %}No organization in this session. Sign out and sign in again.{% endif %}</b></p>
-  {% if rows %}
-    <table style="border-collapse: collapse; width: 100%;">
-      <thead>
-        <tr>
-          <th style="text-align: left; border-bottom: 1px solid #ccc; padding: 8px;">Claim</th>
-          <th style="text-align: left; border-bottom: 1px solid #ccc; padding: 8px;">Value</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for key, value in rows %}
-          <tr>
-            <td style="vertical-align: top; border-bottom: 1px solid #eee; padding: 8px;"><b>{{ key }}</b></td>
-            <td style="vertical-align: top; border-bottom: 1px solid #eee; padding: 8px; white-space: pre-wrap;">{{ value }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p>No claims were stored for this session. Sign in again to fetch them.</p>
-  {% endif %}
-  <h2>ID token</h2>
-  {% if id_token %}
-    <pre style="white-space: pre-wrap; word-break: break-all;">{{ id_token }}</pre>
-  {% else %}
-    <p>No ID token is stored for this session. Sign out and sign in again.</p>
-  {% endif %}
-  <p style="margin-top: 24px;"><a href="{% url 'home' %}">Back</a></p>
-  <form action="{% url 'oidc_logout' %}" method="post">
-    {% csrf_token %}
-    <button type="submit">Sign out</button>
-  </form>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign-in details</title>
+    <link rel="icon" href="{% url 'login_preview_asset' 'img/logo.jpg' %}">
+    <link rel="stylesheet" href="{% url 'login_preview_asset' 'css/login.css' %}?v=2">
+</head>
+<body>
+<main class="ps-shell ps-shell-wide"
+      data-me-url="{% url 'api_me' %}"
+      data-claims-url="{% url 'api_claims' %}">
+    <section class="ps-brand">
+        <img class="ps-logo" src="{% url 'login_preview_asset' 'img/logo.jpg' %}" alt="">
+        <p class="ps-kicker">ITSM</p>
+        <h1>ProSecure</h1>
+        <p class="ps-lead">The account stored for this sign-in.</p>
+    </section>
+    <section class="ps-panel">
+        <div class="ps-card ps-card-wide">
+            <header class="ps-card-head" id="account">
+                <h2>Sign-in details</h2>
+                <p>Loading the signed-in account.</p>
+            </header>
+            <h3 class="ps-label">Claims</h3>
+            <table class="ps-table" id="claims-table" hidden>
+                <thead>
+                    <tr>
+                        <th>Claim</th>
+                        <th>Value</th>
+                    </tr>
+                </thead>
+                <tbody id="claim-rows"></tbody>
+            </table>
+            <p id="claims-status"></p>
+            <h3 class="ps-label">ID token</h3>
+            <pre class="ps-token" id="id-token" hidden></pre>
+            <div class="ps-actions">
+                <a href="{% url 'home' %}">Back</a>
+                <a href="{% url 'login_history' %}">View login history</a>
+                <a class="ps-submit" id="sign-in" href="{% url 'oidc_authentication_init' %}" hidden>Sign in</a>
+            </div>
+        </div>
+    </section>
+</main>
+<script>
+const root = document.querySelector(".ps-shell");
+const account = document.getElementById("account");
+
+function addLine(label, value) {
+    const line = document.createElement("p");
+    const name = document.createElement("span");
+    name.textContent = label + " ";
+    const strong = document.createElement("b");
+    strong.textContent = value || "";
+    line.append(name, strong);
+    account.append(line);
+}
+
+function showSignedOut(message) {
+    account.replaceChildren();
+    const title = document.createElement("h2");
+    title.textContent = "Sign-in details";
+    const copy = document.createElement("p");
+    copy.textContent = message;
+    account.append(title, copy);
+    document.getElementById("sign-in").hidden = false;
+}
+
+fetch(root.dataset.meUrl, {headers: {Accept: "application/json"}})
+    .then((response) => {
+        if (response.status === 401) {
+            showSignedOut("Sign in to view this account.");
+            return null;
+        }
+        return response.json().then((body) => ({response, body}));
+    })
+    .then((result) => {
+        if (!result) return;
+        if (!result.response.ok) {
+            showSignedOut(result.body.detail || "Sign in again to load this account.");
+            return;
+        }
+        const profile = result.body;
+        account.replaceChildren();
+        const title = document.createElement("h2");
+        title.textContent = "Sign-in details";
+        account.append(title);
+        const person = [profile.first_name, profile.last_name].filter(Boolean).join(" ");
+        addLine("Name", person);
+        addLine("Email", profile.email);
+        addLine("Domain", profile.domain);
+        addLine("First login", profile.first_login_at);
+        return fetch(root.dataset.claimsUrl, {headers: {Accept: "application/json"}});
+    })
+    .then((response) => response ? response.json().then((body) => ({response, body})) : null)
+    .then((result) => {
+        if (!result || !result.response.ok) return;
+        const claims = result.body.claims || [];
+        const claimRows = document.getElementById("claim-rows");
+        claims.forEach((item) => {
+            const row = document.createElement("tr");
+            const claim = document.createElement("td");
+            const value = document.createElement("td");
+            claim.textContent = item.claim;
+            value.textContent = item.value;
+            row.append(claim, value);
+            claimRows.append(row);
+        });
+        if (claims.length) document.getElementById("claims-table").hidden = false;
+        else document.getElementById("claims-status").textContent = "No claims were stored for this session.";
+        if (result.body.id_token) {
+            const token = document.getElementById("id-token");
+            token.textContent = result.body.id_token;
+            token.hidden = false;
+        }
+    })
+    .catch(() => {
+        showSignedOut("The account service did not respond.");
+    });
+</script>
 </body>
 </html>

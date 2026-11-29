@@ -3,8 +3,19 @@ from urllib.parse import urlencode
 
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 
+from accounts.sign_in import record_sign_in
+
 
 class KeycloakBackend(OIDCAuthenticationBackend):
+    def create_user(self, claims):
+        user = super().create_user(claims)
+        record_sign_in(user, claims)
+        return user
+
+    def update_user(self, user, claims):
+        record_sign_in(user, claims)
+        return user
+
     def get_userinfo(self, access_token, id_token, payload):
         info = super().get_userinfo(access_token, id_token, payload)
         print("\n=== KEYCLOAK CLAIMS ===")

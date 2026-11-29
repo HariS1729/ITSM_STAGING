@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Login history</title>
+    <link rel="icon" href="{% url 'login_preview_asset' 'img/logo.jpg' %}">
+    <link rel="stylesheet" href="{% url 'login_preview_asset' 'css/login.css' %}?v=2">
+</head>
+<body>
+<main class="ps-shell ps-shell-wide" data-history-url="{% url 'api_login_history' %}">
+    <section class="ps-brand">
+        <img class="ps-logo" src="{% url 'login_preview_asset' 'img/logo.jpg' %}" alt="">
+        <p class="ps-kicker">ITSM</p>
+        <h1>ProSecure</h1>
+        <p class="ps-lead">Sign-ins for this email domain.</p>
+    </section>
+    <section class="ps-panel">
+        <div class="ps-card ps-card-wide">
+            <header class="ps-card-head">
+                <h2>Login history</h2>
+                <p id="history-status">Loading login history.</p>
+            </header>
+            <table class="ps-table" id="history-table" hidden>
+                <thead>
+                    <tr>
+                        <th>When</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Domain</th>
+                    </tr>
+                </thead>
+                <tbody id="history-rows"></tbody>
+            </table>
+            <div class="ps-actions">
+                <a href="{% url 'home' %}">Back</a>
+                <a class="ps-submit" id="sign-in" href="{% url 'oidc_authentication_init' %}" hidden>Sign in</a>
+            </div>
+        </div>
+    </section>
+</main>
+<script>
+const root = document.querySelector(".ps-shell");
+const status = document.getElementById("history-status");
+const table = document.getElementById("history-table");
+const rows = document.getElementById("history-rows");
+
+function cell(text) {
+    const item = document.createElement("td");
+    item.textContent = text || "";
+    return item;
+}
+
+fetch(root.dataset.historyUrl, {headers: {Accept: "application/json"}})
+    .then((response) => response.json().then((body) => ({response, body})))
+    .then(({response, body}) => {
+        if (response.status === 401) {
+            status.textContent = "Sign in to view login history.";
+            document.getElementById("sign-in").hidden = false;
+            return;
+        }
+        if (!response.ok) {
+            status.textContent = body.detail || "Login history could not be loaded.";
+            return;
+        }
+        const results = body.results || [];
+        if (!results.length) {
+            status.textContent = "No sign-ins are stored for this domain yet.";
+            return;
+        }
+        status.textContent = "Showing sign-ins for your email domain.";
+        results.forEach((event) => {
+            const row = document.createElement("tr");
+            const name = [event.first_name, event.last_name].filter(Boolean).join(" ");
+            row.append(
+                cell(event.logged_in_at),
+                cell(name),
+                cell(event.email),
+                cell(event.domain),
+            );
+            rows.append(row);
+        });
+        table.hidden = false;
+    })
+    .catch(() => {
+        status.textContent = "The login history service did not respond.";
+    });
+</script>
+</body>
+</html>
