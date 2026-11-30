@@ -1,17 +1,46 @@
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path, include
-from accounts import views
+from django.urls import include, path
+
+from accounts import views as account_views
+from portal import api as portal_api
+from portal import views as portal_views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("oidc/", include("mozilla_django_oidc.urls")),
-    path("", views.home, name="home"),
-    path("login-preview/", views.login_preview, name="login_preview"),
-    path("login-preview/assets/<path:asset_path>", views.login_preview_asset, name="login_preview_asset"),
-    path("details/", views.details, name="details"),
-    path("login-history/", views.login_history, name="login_history"),
-    path("api/me/", views.api_me, name="api_me"),
-    path("api/login-history/", views.api_login_history, name="api_login_history"),
-    path("api/claims/", views.api_claims, name="api_claims"),
-    path("secure/", views.secure, name="secure"),
+    path("", account_views.home, name="home"),
+    path("login-preview/", account_views.login_preview, name="login_preview"),
+    path(
+        "login-preview/assets/<path:asset_path>",
+        account_views.login_preview_asset,
+        name="login_preview_asset",
+    ),
+    path("details/", account_views.details, name="details"),
+    path("login-history/", account_views.login_history, name="login_history"),
+    path("secure/", account_views.secure, name="secure"),
+    path("app/", portal_views.app_home, name="app_home"),
+    path("app/<slug:page_name>/", portal_views.page, name="app_page"),
+    path("api/me/", account_views.api_me, name="api_me"),
+    path("api/login-history/", account_views.api_login_history, name="api_login_history"),
+    path("api/claims/", account_views.api_claims, name="api_claims"),
+    path("api/session/", portal_api.api_session, name="api_session"),
+    path("api/tenants/", portal_api.api_tenants, name="api_tenants"),
+    path("api/users/", portal_api.api_users, name="api_users"),
+    path("api/roles/", portal_api.api_roles, name="api_roles"),
+    path("api/permissions/", portal_api.api_permissions, name="api_permissions"),
+    path("api/incidents/", portal_api.api_incidents, name="api_incidents"),
+    path("api/problems/", portal_api.api_problems, name="api_problems"),
+    path("api/service-requests/", portal_api.api_service_requests, name="api_service_requests"),
+    path("api/attachments/", portal_api.api_attachments, name="api_attachments"),
+    path(
+        "api/attachments/<int:attachment_id>/download/",
+        portal_api.api_attachment_download,
+        name="api_attachment_download",
+    ),
+    path("api/reports/", portal_api.api_reports, name="api_reports"),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

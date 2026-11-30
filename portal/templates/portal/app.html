@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ProSecure ITSM</title>
+    <link rel="icon" href="{% url 'login_preview_asset' 'img/logo.jpg' %}">
+    <link rel="stylesheet" href="{% url 'login_preview_asset' 'css/login.css' %}?v=3">
+    <link rel="stylesheet" href="/static/portal/app.css?v=1">
+</head>
+<body class="app-body" data-page="{{ page }}">
+<aside class="app-nav">
+    <div class="app-brand">
+        <img src="{% url 'login_preview_asset' 'img/logo.jpg' %}" alt="">
+        <div>
+            <p class="ps-kicker">ITSM</p>
+            <strong>ProSecure</strong>
+        </div>
+    </div>
+    <nav id="nav-links">
+        <a href="/app/" data-nav="home">Home</a>
+        <a href="/app/tenants/" data-nav="tenants">Tenants</a>
+        <a href="/app/users/" data-nav="users">Users</a>
+        <a href="/app/roles/" data-nav="roles">Roles</a>
+        <a href="/app/incidents/" data-nav="incidents">Incidents</a>
+        <a href="/app/problems/" data-nav="problems">Problems</a>
+        <a href="/app/service-requests/" data-nav="service-requests">Service requests</a>
+        <a href="/app/attachments/" data-nav="attachments">Attachments</a>
+        <a href="/app/reports/" data-nav="reports">Reports</a>
+    </nav>
+    <form class="app-logout" action="{% url 'oidc_logout' %}" method="post">
+        {% csrf_token %}
+        <button class="ps-submit" type="submit">Sign out</button>
+    </form>
+</aside>
+<main class="app-main">
+    <header class="app-header">
+        <div>
+            <h1 id="page-title">Loading</h1>
+            <p id="page-sub">Checking your session.</p>
+        </div>
+        <div id="session-chip" class="session-chip">…</div>
+    </header>
+    <section id="flash" class="flash" hidden></section>
+    <section id="content" class="app-content"></section>
+</main>
+<script src="/static/portal/app.js?v=1"></script>
+</body>
+</html>

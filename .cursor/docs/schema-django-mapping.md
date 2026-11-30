@@ -102,12 +102,29 @@ The workbook uses `FOREIGN KEY (tenant_id, resource_id) REFERENCES parent (tenan
 
 Both are transaction-local (`set_config(..., true)`).
 
+## Portal workspace
+
+HTML shell at `/app/` loads data only through APIs:
+
+| Area | Page | API |
+|---|---|---|
+| Session | `/app/` | `GET /api/session/` |
+| Tenants | `/app/tenants/` | `GET|POST /api/tenants/` |
+| Users | `/app/users/` | `GET|POST /api/users/` |
+| Roles | `/app/roles/` | `GET|POST /api/roles/`, `GET /api/permissions/` |
+| Incidents | `/app/incidents/` | `GET|POST /api/incidents/` |
+| Problems | `/app/problems/` | `GET|POST /api/problems/` |
+| Service requests | `/app/service-requests/` | `GET|POST /api/service-requests/` |
+| Attachments | `/app/attachments/` | `GET|POST /api/attachments/` |
+| Reports | `/app/reports/` | `GET /api/reports/` |
+
+Apps `rbac` and `servicereqs` add `app_role` / permissions / memberships (no passwords) and `service_request` / `attachment`. Login remains Keycloak-only.
+
 ## What is not built yet
 
-- REST/API CRUD for the new business models (only accounts login APIs exist).
-- Automatic `Employee` upsert on every Keycloak login (today only `accounts.DirectoryUser` / `LoginEvent`).
+- Automatic `Employee` upsert on every Keycloak login (tenant create seeds the signed-in admin).
 - Organization claim → tenant code mapping beyond email domain.
-- Servora / other product schemas. Stay with this workbook.
+- Full composite DB foreign keys; keep `child.tenant_id = parent.tenant_id` in APIs.
 
 ## Migrations
 

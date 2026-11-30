@@ -28,9 +28,10 @@
             </header>
             <div class="ps-actions" id="actions" hidden>
                 <a class="ps-submit" id="sign-in" href="{% url 'oidc_authentication_init' %}">Sign in</a>
-                <a id="details" href="{% url 'details' %}">View sign-in details</a>
-                <a id="history" href="{% url 'login_history' %}">View login history</a>
-                <a id="secure" href="{% url 'secure' %}">Go to protected page</a>
+                    <a class="ps-submit" id="workspace" href="/app/">Open workspace</a>
+                    <a id="details" href="{% url 'details' %}">View sign-in details</a>
+                    <a id="history" href="{% url 'login_history' %}">View login history</a>
+                    <a id="secure" href="{% url 'secure' %}">Go to protected page</a>
                 <form id="logout" action="{% url 'oidc_logout' %}" method="post">
                     {% csrf_token %}
                     <button class="ps-submit" type="submit">Sign out</button>
@@ -52,6 +53,7 @@ function showSignedOut(message) {
     copy.textContent = message;
     account.append(title, copy);
     document.getElementById("sign-in").hidden = false;
+    document.getElementById("workspace").hidden = true;
     document.getElementById("details").hidden = true;
     document.getElementById("history").hidden = true;
     document.getElementById("secure").hidden = true;
@@ -95,6 +97,7 @@ fetch(root.dataset.meUrl, {headers: {Accept: "application/json"}})
         addLine("Domain", profile.domain);
         addLine("First login", profile.first_login_at);
         document.getElementById("sign-in").hidden = true;
+        document.getElementById("workspace").hidden = false;
         document.getElementById("details").hidden = false;
         document.getElementById("history").hidden = false;
         document.getElementById("secure").hidden = false;

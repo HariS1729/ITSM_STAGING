@@ -38,6 +38,12 @@ TENANT_OWNED_TABLES = (
     "rfc_review_close",
     "rfc_linked_asset",
     "audit_log",
+    "app_permission",
+    "app_role",
+    "app_role_permission",
+    "app_membership",
+    "service_request",
+    "attachment",
 )
 
 
