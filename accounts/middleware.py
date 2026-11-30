@@ -1,6 +1,6 @@
 from django.db import transaction
 
-from accounts.tenant import domain_from_email, set_current_tenant
+from accounts.tenant import domain_from_email, set_current_tenant, set_tenant_id
 
 
 class TenantRLSMiddleware:
@@ -14,5 +14,15 @@ class TenantRLSMiddleware:
         if user is None or not user.is_authenticated:
             return self.get_response(request)
         with transaction.atomic():
-            set_current_tenant(domain_from_email(user.email))
+            domain = domain_from_email(user.email)
+            set_current_tenant(domain)
+            set_tenant_id(_tenant_id_for_domain(domain))
             return self.get_response(request)
+
+
+def _tenant_id_for_domain(domain):
+    if not domain:
+        return ""
+    from tenants.models import Tenant
+
+    return Tenant.objects.filter(email_domain=domain).values_list("id", flat=True).first()

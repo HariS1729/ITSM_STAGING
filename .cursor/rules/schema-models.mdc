@@ -1,0 +1,48 @@
+---
+description: Revised ITSM workbook schema mapped to Django apps. Read before changing models, migrations, or tenant RLS.
+alwaysApply: true
+---
+
+# Schema models (Keycloak-aware)
+
+Source: `/home/ia-372/projects/_projects/ITSM_application/schema/ITSM_application_revised_table_structures_v1.xlsx`.
+
+Detailed mapping: `.cursor/docs/schema-django-mapping.md`.
+
+## Apps
+
+| Concern | App |
+|---|---|
+| Root company | `tenants` |
+| Directory people | `directory` |
+| Customers, services, assets | `customers` |
+| Projects and tasks | `projects` |
+| Workflow / lookup tables | `workflows` |
+| Incidents | `incidents` |
+| Problems | `problems` |
+| Change / RFC | `changes` |
+| Audit log | `activity` |
+| Keycloak login history only | `accounts` |
+
+## Keycloak owns identity login
+
+Do not add Django models for workbook tables `app_role`, `app_user`, or `login_audit`.
+
+- Roles stay in Keycloak.
+- Passwords stay in Keycloak. No `password_hash` column.
+- Login history for the spike is `accounts.LoginEvent`, not `login_audit`.
+- Actor columns are Keycloak `sub` strings (`created_by_sub`, `updated_by_sub`) or `Employee` FKs, never FKs to a local app_user table.
+
+## Tenant bridge
+
+- `tenant.email_domain` is required. Keycloak organization domains must match it.
+- Middleware sets `app.current_tenant` (domain) then `app.tenant_id` (tenant PK).
+- Business tables use FORCE RLS on `tenant_id`. Do not query them outside a transaction that set those configs.
+- Keep using `TenantOwned` / `TenantEvent` abstracts from `tenants.models`.
+
+## Hard rules
+
+- One shared Postgres database; isolation is RLS, not separate schemas per company.
+- Do not copy the Servora schema from `ITSM_application` into this repo.
+- Prefer API views for front-end data; do not dump business querysets into templates.
+- When adding a tenant-owned table, add it to `tenants.rls.TENANT_OWNED_TABLES` and ship an RLS migration.

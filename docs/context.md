@@ -48,14 +48,16 @@ Earlier checks used local Keycloak on port 8080 and `runserver` on port 8000. Th
 
 The staging authorize URL must use client `itsm-django`, redirect `https://itsm-stage.tvhsoftwaresolutions.com/oidc/callback/`, scopes `openid email profile`, and PKCE S256.
 
+## Schema apps
+
+The revised workbook tables live in Django apps `tenants`, `directory`, `customers`, `projects`, `workflows`, `incidents`, `problems`, `changes`, and `activity`. Keycloak replaces workbook `app_role`, `app_user`, and `login_audit`. Mapping and RLS rules: `.cursor/docs/schema-django-mapping.md`.
+
 ## Not done yet
 
-1. In the `ITSM_STAGE` client `itsm-django`, set the redirect URI to `https://itsm-stage.tvhsoftwaresolutions.com/oidc/callback/`, the post-logout URI to `https://itsm-stage.tvhsoftwaresolutions.com/`, and the web origin to `https://itsm-stage.tvhsoftwaresolutions.com`.
-2. Sign in at `https://itsm-stage.tvhsoftwaresolutions.com` and confirm the terminal prints `sub`, `email`, and `email_verified`.
-3. Add the `organization` scope and read the tenant claim from that printed payload.
-4. Store Keycloak’s `sub` on the local user. Do not add a second password store.
-5. Resolve the tenant inside `KeycloakBackend.create_user`.
-6. Set the tenant for each request with `set_config('app.current_tenant', id, true)` inside a transaction, on PostgreSQL. This SQLite file is only for the login spike.
+1. Deploy the schema migrations and RLS policies to the staging Django process.
+2. Upsert `directory.Employee` from Keycloak claims on each sign-in.
+3. Expose business-table APIs; keep front-end data loading on APIs only.
+4. Map Keycloak organization aliases to `tenant.code` when more than email domain is required.
 
 ## Run
 

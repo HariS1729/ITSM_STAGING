@@ -3,3 +3,7 @@ __pycache__/
 *.py[cod]
 db.sqlite3
 .env
+
+# Keep migrations local; do not push schema history.
+**/migrations/*.py
+!**/migrations/__init__.py

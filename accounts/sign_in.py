@@ -2,7 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import DirectoryUser, LoginEvent
-from accounts.tenant import domain_from_email, set_current_tenant
+from accounts.tenant import domain_from_email, set_current_tenant, set_tenant_id
 
 
 def names_from_claims(claims):
@@ -26,6 +26,12 @@ def record_sign_in(user, claims):
     first_name, last_name = names_from_claims(claims)
     with transaction.atomic():
         set_current_tenant(domain)
+        from tenants.models import Tenant
+
+        tenant_id = (
+            Tenant.objects.filter(email_domain=domain).values_list("id", flat=True).first()
+        )
+        set_tenant_id(tenant_id)
         profile, created = DirectoryUser.objects.get_or_create(
             user=user,
             defaults={

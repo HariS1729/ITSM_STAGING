@@ -1,16 +1,17 @@
 ---
-description: Keycloak login spike for the prosecurme realm. Read this before changing auth, settings, or accounts.
+description: Keycloak login for ITSM_STAGE. Read before changing auth, settings, or accounts.
 alwaysApply: true
 ---
 
-# Keycloak login spike
+# Keycloak login
 
-This project only proves Django login through Keycloak. Read `docs/context.md` before changing auth.
+Django signs users in through Keycloak only. Schema and tenant rules are in `.cursor/rules/schema-models.mdc` and `.cursor/docs/schema-django-mapping.md`.
 
-- Realm `ITSM_STAGE` at `https://auth-stage.tvhsoftwaresolutions.com`, client `itsm-django`. Django is served at `https://itsm-stage.tvhsoftwaresolutions.com`. The app process listens on port `8000`.
+- Realm `ITSM_STAGE` at `https://auth-stage.tvhsoftwaresolutions.com`, client `ITSM-STAGE-DJANGO`. Django is served at `https://itsm-stage.tvhsoftwaresolutions.com`. The app process listens on port `8000`.
 - Redirect URI is `https://itsm-stage.tvhsoftwaresolutions.com/oidc/callback/` with the trailing slash.
 - The client secret lives in `.env` as `OIDC_CLIENT_SECRET`. Never write it into settings or a commit.
 - Authentication backend is `accounts.auth.KeycloakBackend` only. Do not add a local password login.
-- Keep `openid email profile` and RS256. Print new claims from `get_userinfo` when checking a login.
-- Google is not configured yet. Do not invent an identity-provider secret.
-- Do not turn this SQLite app into the Servora schema. Tenant resolution and `set_config('app.current_tenant', …)` wait until PostgreSQL.
+- Keep scopes `openid email profile organization` and RS256. Print new claims from `get_userinfo` when checking a login.
+- Do not invent an identity-provider secret.
+- Do not create workbook tables `app_role`, `app_user`, or `login_audit`. Keycloak owns login and roles; `accounts.LoginEvent` records sign-ins.
+- After login, resolve the tenant by `tenant.email_domain` and set `app.current_tenant` / `app.tenant_id` inside a transaction before reading business tables.

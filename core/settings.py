@@ -60,7 +60,19 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 ]
 
-INSTALLED_APPS += ["mozilla_django_oidc", "accounts"]
+INSTALLED_APPS += [
+    "mozilla_django_oidc",
+    "accounts",
+    "tenants",
+    "directory",
+    "customers",
+    "projects",
+    "workflows",
+    "incidents",
+    "problems",
+    "changes",
+    "activity",
+]
 
 AUTHENTICATION_BACKENDS = ["accounts.auth.KeycloakBackend"]
 
