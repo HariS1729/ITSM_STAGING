@@ -41,6 +41,13 @@ class Incident(TenantOwned):
         on_delete=models.PROTECT,
         related_name="assigned_incidents",
     )
+    reporter = models.ForeignKey(
+        Employee,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="reported_incidents",
+    )
     due_date = models.DateTimeField(null=True, blank=True)
     start_date = models.DateTimeField(null=True, blank=True)
     close_date = models.DateTimeField(null=True, blank=True)

@@ -155,6 +155,83 @@ async function loadSession() {
   sub.textContent = meta[1];
 }
 
+
+function closeModal() {
+  const existing = document.querySelector('.modal-backdrop');
+  if (existing) existing.remove();
+}
+
+function openModal(heading, subtitle, bodyNode) {
+  closeModal();
+  const backdrop = el('div', { className: 'modal-backdrop', onClick: (event) => {
+    if (event.target === backdrop) closeModal();
+  }});
+  const card = el('div', { className: 'modal-card' }, [
+    el('h2', { text: heading }),
+    el('p', { className: 'modal-sub', text: subtitle || '' }),
+    bodyNode,
+  ]);
+  backdrop.append(card);
+  document.body.append(backdrop);
+  return backdrop;
+}
+
+function peopleOptions(users, includeBlank = true) {
+  const options = includeBlank ? [{ value: '', label: 'Unassigned' }] : [];
+  return options.concat((users || []).map((u) => ({
+    value: String(u.id),
+    label: `${u.first_name} ${u.last_name}`.trim() || u.email,
+  })));
+}
+
+function resourceOptions(resources) {
+  return (resources || []).length
+    ? resources.map((r) => ({
+        value: String(r.id),
+        label: `${r.name}${r.identifier ? ' (' + r.identifier + ')' : ''}`,
+      }))
+    : [{ value: '', label: 'No resources yet' }];
+}
+
+async function attachFiles(entityType, entityId, fileList) {
+  for (const file of Array.from(fileList || [])) {
+    const formData = new FormData();
+    formData.set('entity_type', entityType);
+    formData.set('entity_id', String(entityId));
+    formData.set('file', file);
+    await api('/api/attachments/', { method: 'POST', formData });
+  }
+}
+
+async function attachResources(entityType, entityId, resourceIds) {
+  for (const resourceId of resourceIds || []) {
+    if (!resourceId) continue;
+    await api('/api/resource-links/', {
+      method: 'POST',
+      json: {
+        entity_type: entityType,
+        entity_id: entityId,
+        link_kind: 'resource',
+        resource_id: Number(resourceId),
+      },
+    });
+  }
+}
+
+async function attachOtherLink(entityType, entityId, url, label) {
+  if (!url) return;
+  await api('/api/resource-links/', {
+    method: 'POST',
+    json: {
+      entity_type: entityType,
+      entity_id: entityId,
+      link_kind: 'other',
+      other_url: url,
+      other_label: label || '',
+    },
+  });
+}
+
 function resourceAttachForm(entityType, entityId, resources, onDone) {
   const kindSelect = field("Attach as", "link_kind", {
     type: "select",
@@ -375,16 +452,16 @@ async function renderResources() {
       ["ID", "Name", "Type", "Identifier", "Status"],
       data.results.map((r) => [r.id, r.name, r.resource_type, r.identifier, r.status]),
     )),
-    panel("Create resource", formFrom([
+    panel("Register resource", formFrom([
       field("Name", "name", { required: true }),
       field("Type", "resource_type", { placeholder: "server, app, network..." }),
       field("Identifier", "identifier", { placeholder: "hostname / asset tag" }),
       field("Description", "description", { type: "textarea", full: true }),
     ], async (data) => {
       await api("/api/resources/", { method: "POST", json: data });
-      showFlash("Resource created.", "ok");
+      showFlash("Resource registered.", "ok");
       await renderResources();
-    }, "Create resource")),
+    }, "Register resource")),
   );
 }
 
@@ -413,6 +490,8 @@ async function renderIncidentDetail(incidentId) {
     panel("Details", el("div", {}, [
       el("p", { text: `Priority: ${detail.priority || "-"}` }),
       el("p", { text: `State: ${detail.workflow_state || "-"}` }),
+      el("p", { text: `Assignee: ${detail.assignee || "-"}` }),
+      el("p", { text: `Reporter: ${detail.reporter || "-"}` }),
       el("p", { text: `Customer: ${detail.customer || "-"}` }),
       el("p", { text: detail.description || "No description." }),
     ])),
@@ -437,35 +516,216 @@ async function renderIncidentDetail(incidentId) {
   );
 }
 
+function openIncidentCreateModal(users, resources, onCreated) {
+  const form = el("form", { className: "grid-form" }, [
+    field("Title", "title", { required: true, full: true }),
+    field("Description", "description", { type: "textarea", full: true }),
+    field("Customer name", "customer_name", { value: "Default Customer" }),
+    field("Priority", "priority", {
+      type: "select",
+      options: ["Low", "Medium", "High", "Critical"].map((v) => ({ value: v, label: v })),
+    }),
+    field("Assign to", "assignee_id", { type: "select", options: peopleOptions(users) }),
+    field("Reporter", "reporter_id", { type: "select", options: peopleOptions(users) }),
+    field("Attach resources", "resource_ids", {
+      type: "select",
+      options: resourceOptions(resources),
+      full: true,
+    }),
+    field("Others hyperlink", "other_url", { placeholder: "https://...", full: true }),
+    field("Others label", "other_label", { placeholder: "Optional label" }),
+    el("label", { className: "full" }, [
+      document.createTextNode("Files"),
+      el("input", { name: "files", type: "file", multiple: "multiple" }),
+    ]),
+    el("div", { className: "modal-actions full" }, [
+      el("button", { className: "ps-submit ghost", type: "button", text: "Cancel", onClick: () => closeModal() }),
+      el("button", { className: "ps-submit", type: "submit", text: "Create incident" }),
+    ]),
+  ]);
+  // Make resource select multi
+  const resourceSelect = form.querySelector('select[name="resource_ids"]');
+  if (resourceSelect) resourceSelect.setAttribute("multiple", "multiple");
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showFlash("");
+    try {
+      const raw = new FormData(form);
+      const payload = {
+        title: raw.get("title"),
+        description: raw.get("description"),
+        customer_name: raw.get("customer_name"),
+        priority: raw.get("priority"),
+        assignee_id: raw.get("assignee_id") || null,
+        reporter_id: raw.get("reporter_id") || null,
+      };
+      const created = await api("/api/incidents/", { method: "POST", json: payload });
+      const selectedResources = Array.from(resourceSelect ? resourceSelect.selectedOptions : []).map((o) => o.value);
+      await attachResources("incident", created.id, selectedResources);
+      await attachOtherLink("incident", created.id, raw.get("other_url"), raw.get("other_label"));
+      await attachFiles("incident", created.id, form.querySelector('input[name="files"]').files);
+      closeModal();
+      showFlash("Incident created.", "ok");
+      await onCreated(created);
+    } catch (err) {
+      showFlash(err.message, "error");
+    }
+  });
+  openModal("Create incident", "Wide create form with assignee, resources, and file attachments.", form);
+}
+
 async function renderIncidents() {
   const incidentId = queryId();
   if (incidentId) return renderIncidentDetail(incidentId);
 
-  const data = await api("/api/incidents/");
+  const params = new URLSearchParams(window.location.search);
+  const query = {
+    q: params.get("q") || "",
+    id: params.get("search_id") || "",
+    title: params.get("search_title") || "",
+    assignee: params.get("search_assignee") || "",
+    reporter: params.get("search_reporter") || "",
+  };
+  const qs = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => {
+    if (value) qs.set(key === "q" ? "q" : key.replace(/^search_/, "") === key ? key : key.replace(/^search_/, ""), value);
+  });
+  // Build API query cleanly
+  const apiQs = new URLSearchParams();
+  if (query.q) apiQs.set("q", query.q);
+  if (query.id) apiQs.set("id", query.id);
+  if (query.title) apiQs.set("title", query.title);
+  if (query.assignee) apiQs.set("assignee", query.assignee);
+  if (query.reporter) apiQs.set("reporter", query.reporter);
+
+  const [data, users, resources] = await Promise.all([
+    api(`/api/incidents/${apiQs.toString() ? "?" + apiQs.toString() : ""}`),
+    api("/api/users/"),
+    api("/api/resources/"),
+  ]);
+
+  const search = el("form", { className: "toolbar" }, [
+    el("label", {}, [document.createTextNode("Quick search"), el("input", { name: "q", value: query.q, placeholder: "id, title, assignee, reporter" })]),
+    el("label", {}, [document.createTextNode("ID"), el("input", { name: "search_id", value: query.id, placeholder: "123" })]),
+    el("label", {}, [document.createTextNode("Title"), el("input", { name: "search_title", value: query.title })]),
+    el("label", {}, [document.createTextNode("Assignee"), el("input", { name: "search_assignee", value: query.assignee })]),
+    el("label", {}, [document.createTextNode("Reporter"), el("input", { name: "search_reporter", value: query.reporter })]),
+    el("button", { className: "ps-submit", type: "submit", text: "Search" }),
+    el("button", { className: "ps-submit", type: "button", text: "New incident", onClick: () => {
+      openIncidentCreateModal(users.results || [], resources.results || [], async (created) => {
+        window.location.href = `/app/incidents/?id=${created.id}`;
+      });
+    }}),
+  ]);
+  search.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const formData = new FormData(search);
+    const next = new URLSearchParams();
+    ["q", "search_id", "search_title", "search_assignee", "search_reporter"].forEach((key) => {
+      const value = String(formData.get(key) || "").trim();
+      if (value) next.set(key, value);
+    });
+    window.location.href = `/app/incidents/${next.toString() ? "?" + next.toString() : ""}`;
+  });
+
   content.replaceChildren(
-    panel("Incidents", table(
-      ["ID", "Title", "Customer", "Priority", "State", "Created"],
-      data.results.map((r) => [r.id, r.title, r.customer, r.priority, r.workflow_state, r.created_at]),
-      {
-        onRowClick: (index) => {
-          const row = data.results[index];
-          window.location.href = `/app/incidents/?id=${row.id}`;
+    panel("Incidents", el("div", {}, [
+      search,
+      table(
+        ["ID", "Title", "Assignee", "Reporter", "Priority", "State", "Created"],
+        data.results.map((r) => [r.id, r.title, r.assignee, r.reporter, r.priority, r.workflow_state, r.created_at]),
+        {
+          onRowClick: (index) => {
+            window.location.href = `/app/incidents/?id=${data.results[index].id}`;
+          },
         },
-      },
-    )),
-    panel("Create incident", formFrom([
-      field("Title", "title", { required: true, full: true }),
-      field("Description", "description", { type: "textarea", full: true }),
-      field("Customer name", "customer_name", { value: "Default Customer" }),
-      field("Priority", "priority", {
-        type: "select",
-        options: ["Low", "Medium", "High", "Critical"].map((v) => ({ value: v, label: v })),
-      }),
-    ], async (data) => {
-      const created = await api("/api/incidents/", { method: "POST", json: data });
-      showFlash("Incident created.", "ok");
-      window.location.href = `/app/incidents/?id=${created.id}`;
-    }, "Create incident")),
+      ),
+    ])),
+  );
+}
+
+function openTicketCreateModal(kind, users, resources, onCreated) {
+  const isProblem = kind === "problem";
+  const isRequest = kind === "service_request";
+  const fields = [];
+  if (isProblem) {
+    fields.push(field("Problem statement", "problem_statement", { required: true, full: true }));
+  } else if (isRequest) {
+    fields.push(field("Title", "title", { required: true, full: true }));
+    fields.push(field("Catalog item", "catalog_item", { required: true }));
+    fields.push(field("Requested for email", "requested_for_email", { value: session.email }));
+    fields.push(field("Priority", "priority", {
+      type: "select",
+      options: ["low", "medium", "high", "critical"].map((v) => ({ value: v, label: v })),
+    }));
+    fields.push(field("Needed by", "needed_by", { type: "date" }));
+  }
+  fields.push(field("Description", "description", { type: "textarea", full: true }));
+  fields.push(field("Attach resources", "resource_ids", {
+    type: "select",
+    options: resourceOptions(resources),
+    full: true,
+  }));
+  fields.push(field("Others hyperlink", "other_url", { placeholder: "https://...", full: true }));
+  fields.push(field("Others label", "other_label"));
+  fields.push(el("label", { className: "full" }, [
+    document.createTextNode("Files"),
+    el("input", { name: "files", type: "file", multiple: "multiple" }),
+  ]));
+  fields.push(el("div", { className: "modal-actions full" }, [
+    el("button", { className: "ps-submit ghost", type: "button", text: "Cancel", onClick: () => closeModal() }),
+    el("button", { className: "ps-submit", type: "submit", text: isProblem ? "Create problem" : "Create request" }),
+  ]));
+
+  const form = el("form", { className: "grid-form" }, fields);
+  const resourceSelect = form.querySelector('select[name="resource_ids"]');
+  if (resourceSelect) resourceSelect.setAttribute("multiple", "multiple");
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showFlash("");
+    try {
+      const raw = new FormData(form);
+      let created;
+      if (isProblem) {
+        created = await api("/api/problems/", {
+          method: "POST",
+          json: {
+            problem_statement: raw.get("problem_statement"),
+            description: raw.get("description"),
+          },
+        });
+      } else {
+        created = await api("/api/service-requests/", {
+          method: "POST",
+          json: {
+            title: raw.get("title"),
+            catalog_item: raw.get("catalog_item"),
+            requested_for_email: raw.get("requested_for_email"),
+            priority: raw.get("priority"),
+            needed_by: raw.get("needed_by"),
+            description: raw.get("description"),
+          },
+        });
+      }
+      const entityType = isProblem ? "problem" : "service_request";
+      const selectedResources = Array.from(resourceSelect ? resourceSelect.selectedOptions : []).map((o) => o.value);
+      await attachResources(entityType, created.id, selectedResources);
+      await attachOtherLink(entityType, created.id, raw.get("other_url"), raw.get("other_label"));
+      await attachFiles(entityType, created.id, form.querySelector('input[name="files"]').files);
+      closeModal();
+      showFlash(isProblem ? "Problem created." : "Service request created.", "ok");
+      await onCreated(created);
+    } catch (err) {
+      showFlash(err.message, "error");
+    }
+  });
+
+  openModal(
+    isProblem ? "Create problem" : "Create service request",
+    "Attach files and resources while creating the record.",
+    form,
   );
 }
 
@@ -501,25 +761,33 @@ async function renderProblems() {
   const problemId = queryId();
   if (problemId) return renderProblemDetail(problemId);
 
-  const data = await api("/api/problems/");
+  const [data, users, resources] = await Promise.all([
+    api("/api/problems/"),
+    api("/api/users/"),
+    api("/api/resources/"),
+  ]);
   content.replaceChildren(
-    panel("Problems", table(
-      ["ID", "Statement", "Priority", "State", "Created"],
-      data.results.map((r) => [r.id, r.problem_statement, r.priority, r.workflow_state, r.created_at]),
-      {
-        onRowClick: (index) => {
-          window.location.href = `/app/problems/?id=${data.results[index].id}`;
+    panel("Problems", el("div", {}, [
+      el("div", { className: "toolbar" }, [
+        el("button", {
+          className: "ps-submit",
+          type: "button",
+          text: "New problem",
+          onClick: () => openTicketCreateModal("problem", users.results || [], resources.results || [], async (created) => {
+            window.location.href = `/app/problems/?id=${created.id}`;
+          }),
+        }),
+      ]),
+      table(
+        ["ID", "Statement", "Priority", "State", "Created"],
+        data.results.map((r) => [r.id, r.problem_statement, r.priority, r.workflow_state, r.created_at]),
+        {
+          onRowClick: (index) => {
+            window.location.href = `/app/problems/?id=${data.results[index].id}`;
+          },
         },
-      },
-    )),
-    panel("Create problem", formFrom([
-      field("Problem statement", "problem_statement", { required: true, full: true }),
-      field("Description", "description", { type: "textarea", full: true }),
-    ], async (data) => {
-      const created = await api("/api/problems/", { method: "POST", json: data });
-      showFlash("Problem created.", "ok");
-      window.location.href = `/app/problems/?id=${created.id}`;
-    }, "Create problem")),
+      ),
+    ])),
   );
 }
 
@@ -556,32 +824,33 @@ async function renderServiceRequests() {
   const requestId = queryId();
   if (requestId) return renderServiceRequestDetail(requestId);
 
-  const data = await api("/api/service-requests/");
+  const [data, users, resources] = await Promise.all([
+    api("/api/service-requests/"),
+    api("/api/users/"),
+    api("/api/resources/"),
+  ]);
   content.replaceChildren(
-    panel("Service requests", table(
-      ["ID", "Title", "Catalog", "Priority", "Status", "Created"],
-      data.results.map((r) => [r.id, r.title, r.catalog_item, r.priority, r.status, r.created_at]),
-      {
-        onRowClick: (index) => {
-          window.location.href = `/app/service-requests/?id=${data.results[index].id}`;
+    panel("Service requests", el("div", {}, [
+      el("div", { className: "toolbar" }, [
+        el("button", {
+          className: "ps-submit",
+          type: "button",
+          text: "New service request",
+          onClick: () => openTicketCreateModal("service_request", users.results || [], resources.results || [], async (created) => {
+            window.location.href = `/app/service-requests/?id=${created.id}`;
+          }),
+        }),
+      ]),
+      table(
+        ["ID", "Title", "Catalog", "Priority", "Status", "Created"],
+        data.results.map((r) => [r.id, r.title, r.catalog_item, r.priority, r.status, r.created_at]),
+        {
+          onRowClick: (index) => {
+            window.location.href = `/app/service-requests/?id=${data.results[index].id}`;
+          },
         },
-      },
-    )),
-    panel("Create service request", formFrom([
-      field("Title", "title", { required: true, full: true }),
-      field("Catalog item", "catalog_item", { required: true }),
-      field("Requested for email", "requested_for_email", { value: session.email }),
-      field("Priority", "priority", {
-        type: "select",
-        options: ["low", "medium", "high", "critical"].map((v) => ({ value: v, label: v })),
-      }),
-      field("Needed by", "needed_by", { type: "date" }),
-      field("Description", "description", { type: "textarea", full: true }),
-    ], async (data) => {
-      const created = await api("/api/service-requests/", { method: "POST", json: data });
-      showFlash("Service request created.", "ok");
-      window.location.href = `/app/service-requests/?id=${created.id}`;
-    }, "Create request")),
+      ),
+    ])),
   );
 }
 

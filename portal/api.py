@@ -2,7 +2,7 @@ from datetime import datetime
 from pathlib import Path
 
 from django.conf import settings
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import FileResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -288,37 +288,101 @@ def _ensure_lookups(tenant, actor):
         seed_tenant_defaults(tenant, actor=actor)
 
 
+def _person_name(person):
+    if person is None:
+        return ""
+    return f"{person.first_name} {person.last_name}".strip() or person.email
+
+
+def _employee_for_request(tenant, request):
+    return Employee.objects.filter(tenant=tenant, email__iexact=request.user.email).first()
+
+
+def _resolve_employee(tenant, employee_id):
+    if employee_id in (None, ""):
+        return None
+    try:
+        employee_id = int(employee_id)
+    except (TypeError, ValueError):
+        return None
+    return Employee.objects.filter(tenant=tenant, pk=employee_id).first()
+
+
+def _incident_payload(row):
+    return {
+        "id": row.id,
+        "title": row.title,
+        "description": row.description,
+        "customer": row.customer.name if row.customer_id else "",
+        "priority": row.priority.name if row.priority_id else "",
+        "workflow_state": row.workflow_state.name if row.workflow_state_id else "",
+        "assignee": _person_name(row.assignee) if row.assignee_id else "",
+        "assignee_id": row.assignee_id,
+        "reporter": _person_name(row.reporter) if getattr(row, "reporter_id", None) else "",
+        "reporter_id": getattr(row, "reporter_id", None),
+        "is_closed": row.is_closed,
+        "created_at": _iso(row.created_at),
+    }
+
+
 @require_http_methods(["GET", "POST"])
 def api_incidents(request):
     tenant, denied = require_tenant(request)
     if denied is not None:
         return denied
     if request.method == "GET":
-        rows = (
-            Incident.objects.filter(tenant=tenant)
-            .select_related("customer", "priority", "workflow_state", "assignee")
-            .order_by("-created_at")[:200]
+        rows = Incident.objects.filter(tenant=tenant).select_related(
+            "customer",
+            "priority",
+            "workflow_state",
+            "assignee",
+            "reporter",
         )
-        return JsonResponse(
-            {
-                "results": [
-                    {
-                        "id": row.id,
-                        "title": row.title,
-                        "description": row.description,
-                        "customer": row.customer.name if row.customer_id else "",
-                        "priority": row.priority.name if row.priority_id else "",
-                        "workflow_state": row.workflow_state.name if row.workflow_state_id else "",
-                        "assignee": f"{row.assignee.first_name} {row.assignee.last_name}".strip()
-                        if row.assignee_id
-                        else "",
-                        "is_closed": row.is_closed,
-                        "created_at": _iso(row.created_at),
-                    }
-                    for row in rows
-                ]
-            }
-        )
+        q_id = str(request.GET.get("id") or "").strip()
+        q_title = str(request.GET.get("title") or "").strip()
+        q_assignee = str(request.GET.get("assignee") or "").strip()
+        q_reporter = str(request.GET.get("reporter") or "").strip()
+        q = str(request.GET.get("q") or "").strip()
+        if q_id.isdigit():
+            rows = rows.filter(pk=int(q_id))
+        if q_title:
+            rows = rows.filter(title__icontains=q_title)
+        if q_assignee:
+            rows = rows.filter(
+                Q(assignee__first_name__icontains=q_assignee)
+                | Q(assignee__last_name__icontains=q_assignee)
+                | Q(assignee__email__icontains=q_assignee)
+            )
+        if q_reporter:
+            rows = rows.filter(
+                Q(reporter__first_name__icontains=q_reporter)
+                | Q(reporter__last_name__icontains=q_reporter)
+                | Q(reporter__email__icontains=q_reporter)
+            )
+        if q:
+            if q.isdigit():
+                rows = rows.filter(
+                    Q(pk=int(q))
+                    | Q(title__icontains=q)
+                    | Q(assignee__first_name__icontains=q)
+                    | Q(assignee__last_name__icontains=q)
+                    | Q(assignee__email__icontains=q)
+                    | Q(reporter__first_name__icontains=q)
+                    | Q(reporter__last_name__icontains=q)
+                    | Q(reporter__email__icontains=q)
+                )
+            else:
+                rows = rows.filter(
+                    Q(title__icontains=q)
+                    | Q(assignee__first_name__icontains=q)
+                    | Q(assignee__last_name__icontains=q)
+                    | Q(assignee__email__icontains=q)
+                    | Q(reporter__first_name__icontains=q)
+                    | Q(reporter__last_name__icontains=q)
+                    | Q(reporter__email__icontains=q)
+                )
+        rows = rows.order_by("-created_at")[:200]
+        return JsonResponse({"results": [_incident_payload(row) for row in rows]})
 
     denied = require_permission(request, tenant, "incidents.manage")
     if denied is not None:
@@ -349,6 +413,10 @@ def api_incidents(request):
     if priority is None:
         priority = IncidentPriority.objects.filter(tenant=tenant).order_by("sort_order").first()
     workflow = IncidentWorkflow.objects.filter(tenant=tenant).order_by("sort_order").first()
+    assignee = _resolve_employee(tenant, data.get("assignee_id"))
+    reporter = _resolve_employee(tenant, data.get("reporter_id")) or _employee_for_request(
+        tenant, request
+    )
     incident = Incident.objects.create(
         tenant=tenant,
         title=title[:255],
@@ -358,19 +426,14 @@ def api_incidents(request):
         sub_category=sub,
         priority=priority,
         workflow_state=workflow,
+        assignee=assignee,
+        reporter=reporter,
         created_by_sub=actor,
     )
-    return JsonResponse(
-        {
-            "id": incident.id,
-            "title": incident.title,
-            "description": incident.description,
-            "priority": incident.priority.name,
-            "workflow_state": incident.workflow_state.name,
-            "created_at": _iso(incident.created_at),
-        },
-        status=201,
-    )
+    payload = _incident_payload(incident)
+    payload["priority"] = incident.priority.name if incident.priority_id else ""
+    payload["workflow_state"] = incident.workflow_state.name if incident.workflow_state_id else ""
+    return JsonResponse(payload, status=201)
 
 
 @require_http_methods(["GET", "POST"])
@@ -872,25 +935,15 @@ def api_incident_detail(request, incident_id):
         return denied
     row = (
         Incident.objects.filter(tenant=tenant, pk=incident_id)
-        .select_related("customer", "priority", "workflow_state", "assignee")
+        .select_related("customer", "priority", "workflow_state", "assignee", "reporter")
         .first()
     )
     if row is None:
         return json_error("Incident not found.", 404)
     comments = IncidentComment.objects.filter(tenant=tenant, incident=row).order_by("created_at")
-    return JsonResponse(
+    payload = _incident_payload(row)
+    payload.update(
         {
-            "id": row.id,
-            "title": row.title,
-            "description": row.description,
-            "customer": row.customer.name if row.customer_id else "",
-            "priority": row.priority.name if row.priority_id else "",
-            "workflow_state": row.workflow_state.name if row.workflow_state_id else "",
-            "assignee": f"{row.assignee.first_name} {row.assignee.last_name}".strip()
-            if row.assignee_id
-            else "",
-            "is_closed": row.is_closed,
-            "created_at": _iso(row.created_at),
             "comments": [
                 {
                     "id": comment.id,
@@ -904,6 +957,7 @@ def api_incident_detail(request, incident_id):
             "attachments": _files_for(tenant, "incident", row.id),
         }
     )
+    return JsonResponse(payload)
 
 
 @require_http_methods(["POST"])

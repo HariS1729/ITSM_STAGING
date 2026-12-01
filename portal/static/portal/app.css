@@ -219,6 +219,76 @@
 .click-row { cursor: pointer; }
 .click-row:hover td { background: #f7f3ee; }
 
+.toolbar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: end;
+    margin-bottom: 14px;
+}
+
+.toolbar label {
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.toolbar input,
+.toolbar select {
+    min-height: 40px;
+    border: 1px solid #e4ddd2;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font: inherit;
+    background: #fff;
+    min-width: 160px;
+}
+
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(14, 44, 74, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 40;
+}
+
+.modal-card {
+    width: min(960px, 100%);
+    max-height: calc(100vh - 48px);
+    overflow: auto;
+    background: #fffcf8;
+    border-radius: 18px;
+    border: 1px solid #e4ddd2;
+    padding: 22px;
+}
+
+.modal-card h2 {
+    margin: 0 0 8px;
+    font-size: 24px;
+}
+
+.modal-card .modal-sub {
+    margin: 0 0 16px;
+    color: #5d6b7a;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: end;
+    margin-top: 8px;
+}
+
+.modal-actions .ghost {
+    background: transparent;
+    color: #143d66;
+    border: 1px solid #e4ddd2;
+}
+
 @media (max-width: 900px) {
     .app-body { grid-template-columns: 1fr; }
     .app-nav { position: sticky; top: 0; z-index: 2; }
