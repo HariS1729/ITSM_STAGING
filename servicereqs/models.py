@@ -85,3 +85,27 @@ class Attachment(TenantEvent):
                 name="attachment_entity_idx",
             ),
         ]
+
+
+class TicketComment(TenantEvent):
+    """Comment on a problem or service request (incidents use IncidentComment)."""
+
+    entity_type = models.CharField(max_length=32)
+    entity_id = models.BigIntegerField()
+    body = models.TextField()
+
+    class Meta:
+        db_table = "ticket_comment"
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "id"], name="ticket_comment_tenant_id_uniq"),
+            models.CheckConstraint(
+                condition=models.Q(entity_type__in=["problem", "service_request"]),
+                name="ticket_comment_entity_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "entity_type", "entity_id", "created_at"],
+                name="ticket_comment_entity_idx",
+            ),
+        ]

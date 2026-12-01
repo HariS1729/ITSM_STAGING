@@ -47,11 +47,26 @@ urlpatterns = [
         portal_api.api_problem_detail,
         name="api_problem_detail",
     ),
+    path(
+        "api/problems/<int:problem_id>/comments/",
+        portal_api.api_problem_comments,
+        name="api_problem_comments",
+    ),
+    path(
+        "api/problems/<int:problem_id>/links/",
+        portal_api.api_problem_links,
+        name="api_problem_links",
+    ),
     path("api/service-requests/", portal_api.api_service_requests, name="api_service_requests"),
     path(
         "api/service-requests/<int:request_id>/",
         portal_api.api_service_request_detail,
         name="api_service_request_detail",
+    ),
+    path(
+        "api/service-requests/<int:request_id>/comments/",
+        portal_api.api_service_request_comments,
+        name="api_service_request_comments",
     ),
     path("api/resources/", portal_api.api_resources, name="api_resources"),
     path(

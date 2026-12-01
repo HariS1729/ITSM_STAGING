@@ -21,9 +21,10 @@ from portal.http import (
     require_permission,
     require_tenant,
 )
-from problems.models import Problem
+from problems.models import Problem, ProblemLinkedTicket
 from rbac.models import Membership, Permission, Role, RolePermission
-from servicereqs.models import Attachment, ServiceRequest
+from resources.models import RESOURCE_TYPES
+from servicereqs.models import Attachment, ServiceRequest, TicketComment
 from tenants.models import Tenant
 from workflows.models import (
     IncidentCategory,
@@ -308,6 +309,135 @@ def _resolve_employee(tenant, employee_id):
     return Employee.objects.filter(tenant=tenant, pk=employee_id).first()
 
 
+def _parse_date_only(value, field_name):
+    if value in (None, ""):
+        return None
+    try:
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError(f"{field_name} must be YYYY-MM-DD.")
+
+
+def _parse_due_datetime(value, field_name):
+    """Accept YYYY-MM-DD or ISO datetime; date-only becomes end of that day UTC."""
+    if value in (None, ""):
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        if len(text) <= 10:
+            day = datetime.strptime(text[:10], "%Y-%m-%d")
+            return timezone.make_aware(day.replace(hour=23, minute=59, second=59))
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if timezone.is_naive(parsed):
+            return timezone.make_aware(parsed)
+        return parsed
+    except ValueError as exc:
+        raise ValueError(f"{field_name} must be YYYY-MM-DD or ISO datetime.") from exc
+
+
+def _comment_payload(row):
+    return {
+        "id": row.id,
+        "body": row.body,
+        "created_by_sub": row.created_by_sub,
+        "created_at": _iso(row.created_at),
+    }
+
+
+def _ticket_comments_for(tenant, entity_type, entity_id):
+    rows = TicketComment.objects.filter(
+        tenant=tenant,
+        entity_type=entity_type,
+        entity_id=entity_id,
+    ).order_by("created_at")
+    return [_comment_payload(row) for row in rows]
+
+
+def _create_ticket_comment(tenant, entity_type, entity_id, body, actor):
+    body = str(body or "").strip()
+    if not body:
+        return None
+    return TicketComment.objects.create(
+        tenant=tenant,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        body=body,
+        created_by_sub=actor,
+    )
+
+
+def _problem_link_payload(row, title=""):
+    return {
+        "id": row.id,
+        "entity_type": row.entity_type,
+        "entity_id": row.entity_id,
+        "title": title,
+        "created_at": _iso(row.created_at),
+    }
+
+
+def _resolve_ticket_title(tenant, entity_type, entity_id):
+    if entity_type == "incident":
+        row = Incident.objects.filter(tenant=tenant, pk=entity_id).first()
+        return row.title if row else ""
+    if entity_type == "service_request":
+        row = ServiceRequest.objects.filter(tenant=tenant, pk=entity_id).first()
+        return row.title if row else ""
+    return ""
+
+
+def _links_for_problem(tenant, problem):
+    rows = ProblemLinkedTicket.objects.filter(tenant=tenant, problem=problem).order_by(
+        "-created_at"
+    )
+    return [
+        _problem_link_payload(
+            row,
+            title=_resolve_ticket_title(tenant, row.entity_type, row.entity_id),
+        )
+        for row in rows
+    ]
+
+
+def _link_tickets_to_problem(tenant, problem, incident_ids, request_ids, actor):
+    created = []
+    for raw_id in incident_ids or []:
+        try:
+            entity_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if not Incident.objects.filter(tenant=tenant, pk=entity_id).exists():
+            continue
+        row, was_created = ProblemLinkedTicket.objects.get_or_create(
+            tenant=tenant,
+            problem=problem,
+            entity_type="incident",
+            entity_id=entity_id,
+            defaults={"created_by_sub": actor},
+        )
+        if was_created:
+            created.append(row)
+    for raw_id in request_ids or []:
+        try:
+            entity_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if not ServiceRequest.objects.filter(tenant=tenant, pk=entity_id).exists():
+            continue
+        row, was_created = ProblemLinkedTicket.objects.get_or_create(
+            tenant=tenant,
+            problem=problem,
+            entity_type="service_request",
+            entity_id=entity_id,
+            defaults={"created_by_sub": actor},
+        )
+        if was_created:
+            created.append(row)
+    return created
+
+
 def _incident_payload(row):
     return {
         "id": row.id,
@@ -320,6 +450,7 @@ def _incident_payload(row):
         "assignee_id": row.assignee_id,
         "reporter": _person_name(row.reporter) if getattr(row, "reporter_id", None) else "",
         "reporter_id": getattr(row, "reporter_id", None),
+        "due_date": _iso(row.due_date),
         "is_closed": row.is_closed,
         "created_at": _iso(row.created_at),
     }
@@ -417,6 +548,10 @@ def api_incidents(request):
     reporter = _resolve_employee(tenant, data.get("reporter_id")) or _employee_for_request(
         tenant, request
     )
+    try:
+        due_date = _parse_due_datetime(data.get("due_date"), "due_date")
+    except ValueError as exc:
+        return json_error(str(exc))
     incident = Incident.objects.create(
         tenant=tenant,
         title=title[:255],
@@ -428,8 +563,19 @@ def api_incidents(request):
         workflow_state=workflow,
         assignee=assignee,
         reporter=reporter,
+        due_date=due_date,
         created_by_sub=actor,
     )
+    from incidents.models import IncidentComment
+
+    initial_comment = str(data.get("comment") or "").strip()
+    if initial_comment:
+        IncidentComment.objects.create(
+            tenant=tenant,
+            incident=incident,
+            body=initial_comment,
+            created_by_sub=actor,
+        )
     payload = _incident_payload(incident)
     payload["priority"] = incident.priority.name if incident.priority_id else ""
     payload["workflow_state"] = incident.workflow_state.name if incident.workflow_state_id else ""
@@ -456,6 +602,7 @@ def api_problems(request):
                         "description": row.description,
                         "priority": row.priority.name if row.priority_id else "",
                         "workflow_state": row.workflow_state.name if row.workflow_state_id else "",
+                        "target_resolution_at": _iso(row.target_resolution_at),
                         "created_at": _iso(row.created_at),
                     }
                     for row in rows
@@ -473,6 +620,13 @@ def api_problems(request):
     statement = str(data.get("problem_statement") or data.get("title") or "").strip()
     if not statement:
         return json_error("Problem statement is required.")
+    try:
+        target_resolution_at = _parse_due_datetime(
+            data.get("target_resolution_at") or data.get("due_date"),
+            "target_resolution_at",
+        )
+    except ValueError as exc:
+        return json_error(str(exc))
     actor = actor_sub(request)
     _ensure_lookups(tenant, actor)
     category = IncidentCategory.objects.filter(tenant=tenant).order_by("sort_order").first()
@@ -487,13 +641,25 @@ def api_problems(request):
         sub_category=sub,
         priority=priority,
         workflow_state=workflow,
+        target_resolution_at=target_resolution_at,
         created_by_sub=actor,
+    )
+    _create_ticket_comment(
+        tenant, "problem", problem.id, data.get("comment"), actor
+    )
+    _link_tickets_to_problem(
+        tenant,
+        problem,
+        data.get("incident_ids") or [],
+        data.get("service_request_ids") or [],
+        actor,
     )
     return JsonResponse(
         {
             "id": problem.id,
             "problem_statement": problem.problem_statement,
             "description": problem.description,
+            "target_resolution_at": _iso(problem.target_resolution_at),
             "created_at": _iso(problem.created_at),
         },
         status=201,
@@ -537,12 +703,10 @@ def api_service_requests(request):
     catalog = str(data.get("catalog_item") or "").strip()
     if not title or not catalog:
         return json_error("title and catalog_item are required.")
-    needed_by = None
-    if data.get("needed_by"):
-        try:
-            needed_by = datetime.strptime(str(data["needed_by"])[:10], "%Y-%m-%d").date()
-        except ValueError:
-            return json_error("needed_by must be YYYY-MM-DD.")
+    try:
+        needed_by = _parse_date_only(data.get("needed_by") or data.get("due_date"), "needed_by")
+    except ValueError as exc:
+        return json_error(str(exc))
     actor = actor_sub(request)
     row = ServiceRequest.objects.create(
         tenant=tenant,
@@ -555,12 +719,16 @@ def api_service_requests(request):
         needed_by=needed_by,
         created_by_sub=actor,
     )
+    _create_ticket_comment(
+        tenant, "service_request", row.id, data.get("comment"), actor
+    )
     return JsonResponse(
         {
             "id": row.id,
             "title": row.title,
             "catalog_item": row.catalog_item,
             "status": row.status,
+            "needed_by": _iso(row.needed_by),
             "created_at": _iso(row.created_at),
         },
         status=201,
@@ -833,11 +1001,14 @@ def api_resources(request):
     name = str(data.get("name") or "").strip()
     if not name:
         return json_error("Resource name is required.")
+    resource_type = str(data.get("resource_type") or "").strip().lower()[:100]
+    if resource_type and resource_type not in RESOURCE_TYPES:
+        return json_error("resource_type must be hardware or software.")
     actor = actor_sub(request)
     row = Resource.objects.create(
         tenant=tenant,
         name=name[:255],
-        resource_type=str(data.get("resource_type") or "").strip()[:100],
+        resource_type=resource_type,
         identifier=str(data.get("identifier") or "").strip()[:150],
         description=str(data.get("description") or "").strip(),
         status=str(data.get("status") or "active"),
@@ -1016,11 +1187,81 @@ def api_problem_detail(request, problem_id):
             "description": row.description,
             "priority": row.priority.name if row.priority_id else "",
             "workflow_state": row.workflow_state.name if row.workflow_state_id else "",
+            "target_resolution_at": _iso(row.target_resolution_at),
             "created_at": _iso(row.created_at),
+            "comments": _ticket_comments_for(tenant, "problem", row.id),
+            "linked_tickets": _links_for_problem(tenant, row),
             "resources": _links_for(tenant, "problem", row.id),
             "attachments": _files_for(tenant, "problem", row.id),
         }
     )
+
+
+@require_http_methods(["GET", "POST"])
+def api_problem_links(request, problem_id):
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    problem = Problem.objects.filter(tenant=tenant, pk=problem_id).first()
+    if problem is None:
+        return json_error("Problem not found.", 404)
+    if request.method == "GET":
+        return JsonResponse({"results": _links_for_problem(tenant, problem)})
+
+    denied = require_permission(request, tenant, "problems.manage")
+    if denied is not None:
+        return denied
+    try:
+        data = read_json(request)
+    except ValueError as exc:
+        return json_error(str(exc))
+    entity_type = str(data.get("entity_type") or "").strip()
+    if entity_type not in {"incident", "service_request"}:
+        return json_error("entity_type must be incident or service_request.")
+    try:
+        entity_id = int(data.get("entity_id"))
+    except (TypeError, ValueError):
+        return json_error("entity_id is required.")
+    if not _entity_exists(tenant, entity_type, entity_id):
+        return json_error("Linked ticket not found.", 404)
+    actor = actor_sub(request)
+    row, _ = ProblemLinkedTicket.objects.get_or_create(
+        tenant=tenant,
+        problem=problem,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        defaults={"created_by_sub": actor},
+    )
+    return JsonResponse(
+        _problem_link_payload(
+            row,
+            title=_resolve_ticket_title(tenant, entity_type, entity_id),
+        ),
+        status=201,
+    )
+
+
+@require_http_methods(["POST"])
+def api_problem_comments(request, problem_id):
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    denied = require_permission(request, tenant, "problems.manage")
+    if denied is not None:
+        return denied
+    problem = Problem.objects.filter(tenant=tenant, pk=problem_id).first()
+    if problem is None:
+        return json_error("Problem not found.", 404)
+    try:
+        data = read_json(request)
+    except ValueError as exc:
+        return json_error(str(exc))
+    comment = _create_ticket_comment(
+        tenant, "problem", problem.id, data.get("body"), actor_sub(request)
+    )
+    if comment is None:
+        return json_error("Comment body is required.")
+    return JsonResponse(_comment_payload(comment), status=201)
 
 
 @require_http_methods(["GET"])
@@ -1042,7 +1283,31 @@ def api_service_request_detail(request, request_id):
             "status": row.status,
             "needed_by": _iso(row.needed_by),
             "created_at": _iso(row.created_at),
+            "comments": _ticket_comments_for(tenant, "service_request", row.id),
             "resources": _links_for(tenant, "service_request", row.id),
             "attachments": _files_for(tenant, "service_request", row.id),
         }
     )
+
+
+@require_http_methods(["POST"])
+def api_service_request_comments(request, request_id):
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    denied = require_permission(request, tenant, "requests.manage")
+    if denied is not None:
+        return denied
+    row = ServiceRequest.objects.filter(tenant=tenant, pk=request_id).first()
+    if row is None:
+        return json_error("Service request not found.", 404)
+    try:
+        data = read_json(request)
+    except ValueError as exc:
+        return json_error(str(exc))
+    comment = _create_ticket_comment(
+        tenant, "service_request", row.id, data.get("body"), actor_sub(request)
+    )
+    if comment is None:
+        return json_error("Comment body is required.")
+    return JsonResponse(_comment_payload(comment), status=201)

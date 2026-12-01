@@ -32,6 +32,7 @@ TENANT_OWNED_TABLES = (
     "incident_rfc",
     "incident_asset",
     "problem",
+    "problem_linked_ticket",
     "rfc",
     "rfc_cab_schedule",
     "rfc_implementation_log",
@@ -44,6 +45,7 @@ TENANT_OWNED_TABLES = (
     "app_membership",
     "service_request",
     "attachment",
+    "ticket_comment",
     "resource",
     "entity_resource_link",
 )

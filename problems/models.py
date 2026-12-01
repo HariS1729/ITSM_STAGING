@@ -1,7 +1,7 @@
 from django.db import models
 
 from directory.models import Employee
-from tenants.models import TenantOwned
+from tenants.models import TenantEvent, TenantOwned
 from workflows.models import (
     IncidentCategory,
     IncidentPriority,
@@ -40,3 +40,41 @@ class Problem(TenantOwned):
 
     def __str__(self):
         return self.problem_statement
+
+
+class ProblemLinkedTicket(TenantEvent):
+    """Link an incident or service request to a problem record."""
+
+    problem = models.ForeignKey(Problem, on_delete=models.PROTECT, related_name="linked_tickets")
+    entity_type = models.CharField(max_length=32)
+    entity_id = models.BigIntegerField()
+
+    class Meta:
+        db_table = "problem_linked_ticket"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "id"],
+                name="problem_linked_ticket_tenant_id_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "problem", "entity_type", "entity_id"],
+                name="problem_linked_ticket_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(entity_type__in=["incident", "service_request"]),
+                name="problem_linked_ticket_entity_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "problem", "created_at"],
+                name="problem_linked_ticket_idx",
+            ),
+            models.Index(
+                fields=["tenant", "entity_type", "entity_id"],
+                name="problem_linked_entity_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.entity_type}:{self.entity_id} → problem {self.problem_id}"

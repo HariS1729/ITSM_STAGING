@@ -4,8 +4,11 @@ from django.db.models.functions import Lower
 from tenants.models import TenantEvent, TenantOwned
 
 
+RESOURCE_TYPES = ("hardware", "software")
+
+
 class Resource(TenantOwned):
-    """Tenant-level resource that can be linked to tickets."""
+    """Tenant-level hardware or software resource that can be linked to tickets."""
 
     name = models.CharField(max_length=255)
     resource_type = models.CharField(max_length=100, blank=True)
@@ -26,6 +29,13 @@ class Resource(TenantOwned):
             models.CheckConstraint(
                 condition=models.Q(status__in=["active", "inactive", "retired"]),
                 name="resource_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(resource_type="")
+                    | models.Q(resource_type__in=list(RESOURCE_TYPES))
+                ),
+                name="resource_type_hw_sw_valid",
             ),
         ]
         indexes = [
