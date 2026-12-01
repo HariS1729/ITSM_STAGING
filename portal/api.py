@@ -645,3 +645,350 @@ def api_reports(request):
             ],
         }
     )
+
+
+def _entity_exists(tenant, entity_type, entity_id):
+    if entity_type == "incident":
+        return Incident.objects.filter(tenant=tenant, pk=entity_id).exists()
+    if entity_type == "problem":
+        return Problem.objects.filter(tenant=tenant, pk=entity_id).exists()
+    if entity_type == "service_request":
+        return ServiceRequest.objects.filter(tenant=tenant, pk=entity_id).exists()
+    return False
+
+
+def _resource_payload(row):
+    return {
+        "id": row.id,
+        "name": row.name,
+        "resource_type": row.resource_type,
+        "identifier": row.identifier,
+        "description": row.description,
+        "status": row.status,
+        "created_at": _iso(row.created_at),
+    }
+
+
+def _link_payload(row):
+    return {
+        "id": row.id,
+        "entity_type": row.entity_type,
+        "entity_id": row.entity_id,
+        "link_kind": row.link_kind,
+        "resource": _resource_payload(row.resource) if row.resource_id else None,
+        "other_url": row.other_url,
+        "other_label": row.other_label,
+        "created_at": _iso(row.created_at),
+    }
+
+
+def _attachment_payload(row):
+    return {
+        "id": row.id,
+        "entity_type": row.entity_type,
+        "entity_id": row.entity_id,
+        "file_name": row.file_name,
+        "content_type": row.content_type,
+        "size_bytes": row.size_bytes,
+        "created_at": _iso(row.created_at),
+        "download_url": f"/api/attachments/{row.id}/download/",
+    }
+
+
+def _links_for(tenant, entity_type, entity_id):
+    from resources.models import EntityResourceLink
+
+    rows = (
+        EntityResourceLink.objects.filter(
+            tenant=tenant,
+            entity_type=entity_type,
+            entity_id=entity_id,
+        )
+        .select_related("resource")
+        .order_by("-created_at")
+    )
+    return [_link_payload(row) for row in rows]
+
+
+def _files_for(tenant, entity_type, entity_id):
+    rows = Attachment.objects.filter(
+        tenant=tenant,
+        entity_type=entity_type,
+        entity_id=entity_id,
+    ).order_by("-created_at")
+    return [_attachment_payload(row) for row in rows]
+
+
+def _ensure_resource_permission(tenant, actor=""):
+    perm, _ = Permission.objects.get_or_create(
+        tenant=tenant,
+        code="resources.manage",
+        defaults={
+            "name": "Manage tenant resources",
+            "description": "Manage tenant resources",
+            "created_by_sub": actor,
+            "updated_at": timezone.now(),
+        },
+    )
+    admin = Role.objects.filter(tenant=tenant, name="Admin").first()
+    if admin is not None:
+        RolePermission.objects.get_or_create(
+            tenant=tenant,
+            role=admin,
+            permission=perm,
+            defaults={"created_by_sub": actor},
+        )
+    agent = Role.objects.filter(tenant=tenant, name="Agent").first()
+    if agent is not None:
+        RolePermission.objects.get_or_create(
+            tenant=tenant,
+            role=agent,
+            permission=perm,
+            defaults={"created_by_sub": actor},
+        )
+
+
+@require_http_methods(["GET", "POST"])
+def api_resources(request):
+    from resources.models import Resource
+
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    _ensure_resource_permission(tenant, actor=actor_sub(request))
+    if request.method == "GET":
+        rows = Resource.objects.filter(tenant=tenant).order_by("name")
+        return JsonResponse({"results": [_resource_payload(row) for row in rows]})
+
+    denied = require_permission(request, tenant, "resources.manage")
+    if denied is not None:
+        return denied
+    try:
+        data = read_json(request)
+    except ValueError as exc:
+        return json_error(str(exc))
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return json_error("Resource name is required.")
+    actor = actor_sub(request)
+    row = Resource.objects.create(
+        tenant=tenant,
+        name=name[:255],
+        resource_type=str(data.get("resource_type") or "").strip()[:100],
+        identifier=str(data.get("identifier") or "").strip()[:150],
+        description=str(data.get("description") or "").strip(),
+        status=str(data.get("status") or "active"),
+        created_by_sub=actor,
+        updated_at=timezone.now(),
+    )
+    return JsonResponse(_resource_payload(row), status=201)
+
+
+@require_http_methods(["GET", "POST"])
+def api_entity_resource_links(request):
+    from resources.models import EntityResourceLink, Resource
+
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    if request.method == "GET":
+        entity_type = request.GET.get("entity_type", "").strip()
+        entity_id = request.GET.get("entity_id", "").strip()
+        rows = EntityResourceLink.objects.filter(tenant=tenant).select_related("resource")
+        if entity_type:
+            rows = rows.filter(entity_type=entity_type)
+        if entity_id.isdigit():
+            rows = rows.filter(entity_id=int(entity_id))
+        return JsonResponse(
+            {"results": [_link_payload(row) for row in rows.order_by("-created_at")[:200]]}
+        )
+
+    codes = permission_codes(request, tenant)
+    if not codes.intersection({
+        "resources.manage",
+        "incidents.manage",
+        "problems.manage",
+        "requests.manage",
+        "tenants.manage",
+    }):
+        return json_error("You do not have permission for this action.", 403)
+    try:
+        data = read_json(request)
+    except ValueError as exc:
+        return json_error(str(exc))
+    entity_type = str(data.get("entity_type") or "").strip()
+    entity_id = data.get("entity_id")
+    link_kind = str(data.get("link_kind") or "resource").strip()
+    if entity_type not in {"incident", "problem", "service_request"}:
+        return json_error("entity_type must be incident, problem, or service_request.")
+    try:
+        entity_id = int(entity_id)
+    except (TypeError, ValueError):
+        return json_error("entity_id must be an integer.")
+    if not _entity_exists(tenant, entity_type, entity_id):
+        return json_error("Target record not found.", 404)
+
+    actor = actor_sub(request)
+    if link_kind == "resource":
+        try:
+            resource_id = int(data.get("resource_id"))
+        except (TypeError, ValueError):
+            return json_error("resource_id is required for resource links.")
+        resource = Resource.objects.filter(tenant=tenant, pk=resource_id).first()
+        if resource is None:
+            return json_error("Resource not found.", 404)
+        row = EntityResourceLink.objects.create(
+            tenant=tenant,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            link_kind="resource",
+            resource=resource,
+            created_by_sub=actor,
+        )
+    elif link_kind == "other":
+        other_url = str(data.get("other_url") or "").strip()
+        if not other_url:
+            return json_error("other_url is required for Others links.")
+        row = EntityResourceLink.objects.create(
+            tenant=tenant,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            link_kind="other",
+            other_url=other_url[:1024],
+            other_label=str(data.get("other_label") or "").strip()[:255],
+            created_by_sub=actor,
+        )
+    else:
+        return json_error("link_kind must be resource or other.")
+    return JsonResponse(_link_payload(row), status=201)
+
+
+@require_http_methods(["GET"])
+def api_incident_detail(request, incident_id):
+    from incidents.models import IncidentComment
+
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    row = (
+        Incident.objects.filter(tenant=tenant, pk=incident_id)
+        .select_related("customer", "priority", "workflow_state", "assignee")
+        .first()
+    )
+    if row is None:
+        return json_error("Incident not found.", 404)
+    comments = IncidentComment.objects.filter(tenant=tenant, incident=row).order_by("created_at")
+    return JsonResponse(
+        {
+            "id": row.id,
+            "title": row.title,
+            "description": row.description,
+            "customer": row.customer.name if row.customer_id else "",
+            "priority": row.priority.name if row.priority_id else "",
+            "workflow_state": row.workflow_state.name if row.workflow_state_id else "",
+            "assignee": f"{row.assignee.first_name} {row.assignee.last_name}".strip()
+            if row.assignee_id
+            else "",
+            "is_closed": row.is_closed,
+            "created_at": _iso(row.created_at),
+            "comments": [
+                {
+                    "id": comment.id,
+                    "body": comment.body,
+                    "created_by_sub": comment.created_by_sub,
+                    "created_at": _iso(comment.created_at),
+                }
+                for comment in comments
+            ],
+            "resources": _links_for(tenant, "incident", row.id),
+            "attachments": _files_for(tenant, "incident", row.id),
+        }
+    )
+
+
+@require_http_methods(["POST"])
+def api_incident_comments(request, incident_id):
+    from incidents.models import IncidentComment
+
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    denied = require_permission(request, tenant, "incidents.manage")
+    if denied is not None:
+        return denied
+    incident = Incident.objects.filter(tenant=tenant, pk=incident_id).first()
+    if incident is None:
+        return json_error("Incident not found.", 404)
+    try:
+        data = read_json(request)
+    except ValueError as exc:
+        return json_error(str(exc))
+    body = str(data.get("body") or "").strip()
+    if not body:
+        return json_error("Comment body is required.")
+    comment = IncidentComment.objects.create(
+        tenant=tenant,
+        incident=incident,
+        body=body,
+        created_by_sub=actor_sub(request),
+    )
+    return JsonResponse(
+        {
+            "id": comment.id,
+            "body": comment.body,
+            "created_by_sub": comment.created_by_sub,
+            "created_at": _iso(comment.created_at),
+        },
+        status=201,
+    )
+
+
+@require_http_methods(["GET"])
+def api_problem_detail(request, problem_id):
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    row = (
+        Problem.objects.filter(tenant=tenant, pk=problem_id)
+        .select_related("priority", "workflow_state")
+        .first()
+    )
+    if row is None:
+        return json_error("Problem not found.", 404)
+    return JsonResponse(
+        {
+            "id": row.id,
+            "problem_statement": row.problem_statement,
+            "description": row.description,
+            "priority": row.priority.name if row.priority_id else "",
+            "workflow_state": row.workflow_state.name if row.workflow_state_id else "",
+            "created_at": _iso(row.created_at),
+            "resources": _links_for(tenant, "problem", row.id),
+            "attachments": _files_for(tenant, "problem", row.id),
+        }
+    )
+
+
+@require_http_methods(["GET"])
+def api_service_request_detail(request, request_id):
+    tenant, denied = require_tenant(request)
+    if denied is not None:
+        return denied
+    row = ServiceRequest.objects.filter(tenant=tenant, pk=request_id).first()
+    if row is None:
+        return json_error("Service request not found.", 404)
+    return JsonResponse(
+        {
+            "id": row.id,
+            "title": row.title,
+            "description": row.description,
+            "catalog_item": row.catalog_item,
+            "requested_for_email": row.requested_for_email,
+            "priority": row.priority,
+            "status": row.status,
+            "needed_by": _iso(row.needed_by),
+            "created_at": _iso(row.created_at),
+            "resources": _links_for(tenant, "service_request", row.id),
+            "attachments": _files_for(tenant, "service_request", row.id),
+        }
+    )

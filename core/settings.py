@@ -74,6 +74,7 @@ INSTALLED_APPS += [
     "activity",
     "rbac",
     "servicereqs",
+    "resources",
     "portal",
 ]
 

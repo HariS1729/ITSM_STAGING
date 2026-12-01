@@ -6,7 +6,7 @@
     <title>ProSecure ITSM</title>
     <link rel="icon" href="{% url 'login_preview_asset' 'img/logo.jpg' %}">
     <link rel="stylesheet" href="{% url 'login_preview_asset' 'css/login.css' %}?v=3">
-    <link rel="stylesheet" href="/static/portal/app.css?v=1">
+    <link rel="stylesheet" href="/static/portal/app.css?v=2">
 </head>
 <body class="app-body" data-page="{{ page }}">
 <aside class="app-nav">
@@ -22,6 +22,7 @@
         <a href="/app/tenants/" data-nav="tenants">Tenants</a>
         <a href="/app/users/" data-nav="users">Users</a>
         <a href="/app/roles/" data-nav="roles">Roles</a>
+        <a href="/app/resources/" data-nav="resources">Resources</a>
         <a href="/app/incidents/" data-nav="incidents">Incidents</a>
         <a href="/app/problems/" data-nav="problems">Problems</a>
         <a href="/app/service-requests/" data-nav="service-requests">Service requests</a>
@@ -44,6 +45,6 @@
     <section id="flash" class="flash" hidden></section>
     <section id="content" class="app-content"></section>
 </main>
-<script src="/static/portal/app.js?v=1"></script>
+<script src="/static/portal/app.js?v=2"></script>
 </body>
 </html>

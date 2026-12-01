@@ -183,6 +183,42 @@
     font-size: 28px;
 }
 
+.comment-scroll {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid #e4ddd2;
+    border-radius: 12px;
+    background: #fff;
+    padding: 12px;
+    display: grid;
+    gap: 12px;
+}
+
+.comment-item {
+    border-bottom: 1px solid #eee;
+    padding-bottom: 10px;
+}
+
+.comment-item:last-child { border-bottom: 0; padding-bottom: 0; }
+
+.comment-meta {
+    font-size: 12px;
+    color: #5d6b7a;
+    margin-bottom: 4px;
+}
+
+.detail-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.link-list a { color: #143d66; font-weight: 650; }
+
+.click-row { cursor: pointer; }
+.click-row:hover td { background: #f7f3ee; }
+
 @media (max-width: 900px) {
     .app-body { grid-template-columns: 1fr; }
     .app-nav { position: sticky; top: 0; z-index: 2; }

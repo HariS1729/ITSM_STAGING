@@ -10,6 +10,7 @@ def page(request, page_name):
         "tenants",
         "users",
         "roles",
+        "resources",
         "incidents",
         "problems",
         "service-requests",

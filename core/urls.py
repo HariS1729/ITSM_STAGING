@@ -31,8 +31,34 @@ urlpatterns = [
     path("api/roles/", portal_api.api_roles, name="api_roles"),
     path("api/permissions/", portal_api.api_permissions, name="api_permissions"),
     path("api/incidents/", portal_api.api_incidents, name="api_incidents"),
+    path(
+        "api/incidents/<int:incident_id>/",
+        portal_api.api_incident_detail,
+        name="api_incident_detail",
+    ),
+    path(
+        "api/incidents/<int:incident_id>/comments/",
+        portal_api.api_incident_comments,
+        name="api_incident_comments",
+    ),
     path("api/problems/", portal_api.api_problems, name="api_problems"),
+    path(
+        "api/problems/<int:problem_id>/",
+        portal_api.api_problem_detail,
+        name="api_problem_detail",
+    ),
     path("api/service-requests/", portal_api.api_service_requests, name="api_service_requests"),
+    path(
+        "api/service-requests/<int:request_id>/",
+        portal_api.api_service_request_detail,
+        name="api_service_request_detail",
+    ),
+    path("api/resources/", portal_api.api_resources, name="api_resources"),
+    path(
+        "api/resource-links/",
+        portal_api.api_entity_resource_links,
+        name="api_resource_links",
+    ),
     path("api/attachments/", portal_api.api_attachments, name="api_attachments"),
     path(
         "api/attachments/<int:attachment_id>/download/",

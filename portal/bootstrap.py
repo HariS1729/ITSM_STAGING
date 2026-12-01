@@ -17,6 +17,7 @@ DEFAULT_PERMISSIONS = (
     ("problems.manage", "Manage problems"),
     ("requests.manage", "Manage service requests"),
     ("attachments.manage", "Manage attachments"),
+    ("resources.manage", "Manage tenant resources"),
     ("reports.view", "View reports"),
 )
 
@@ -26,6 +27,7 @@ AGENT_CODES = {
     "problems.manage",
     "requests.manage",
     "attachments.manage",
+    "resources.manage",
     "reports.view",
 }
 VIEWER_CODES = {"reports.view"}

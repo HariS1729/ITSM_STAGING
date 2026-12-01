@@ -44,6 +44,8 @@ TENANT_OWNED_TABLES = (
     "app_membership",
     "service_request",
     "attachment",
+    "resource",
+    "entity_resource_link",
 )
 
 
